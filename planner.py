@@ -157,8 +157,8 @@ def plan(client, traffic, quality=None, n=1, radios=None, offset=8.0, declared_t
     elif worst < 2.0: worsen("marginal", f"only {worst:.1f}× headroom over the required rate (aim for ≥ 2×)")
     if rssi is not None:
         margin = rssi - spec["min_rssi"]; out["targets"]["rssi_margin_db"] = margin
-        if margin < -5: worsen("poor", f"RSSI {rssi} dBm is {-margin} dB below the {spec['min_rssi']} dBm this traffic needs")
-        elif margin < 0: worsen("marginal", f"RSSI {rssi} dBm is {-margin} dB below the {spec['min_rssi']} dBm target")
+        if margin < -5: worsen("poor", f"RSSI {rssi} dBm is {round(-margin, 1)} dB below the {spec['min_rssi']} dBm this traffic needs")
+        elif margin < 0: worsen("marginal", f"RSSI {rssi} dBm is {round(-margin, 1)} dB below the {spec['min_rssi']} dBm target")
     if projected > 85: worsen("poor", f"radio would be ~{projected:.0f}% busy")
     elif projected > 70: worsen("marginal", f"radio would be ~{projected:.0f}% busy (shared airtime)")
     if spec["rt"] and retry * 100 > 10: worsen("poor" if retry * 100 > 20 else "marginal", f"{retry*100:.0f}% Tx retries hurt latency/jitter of real-time media")

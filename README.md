@@ -1,3 +1,5 @@
+<p align="center"><img src="logo.svg" alt="Homerx" height="56"></p>
+
 # wifi_client_monitor
 
 Per-client traffic, Tx rate and app/QoS class, plus per-radio channel utilization, measured on the AP.

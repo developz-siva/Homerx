@@ -5,6 +5,19 @@ from memwatch import Pdf
 GRADE = {"GOOD": (18, 183, 106), "MARGINAL": (247, 144, 9), "BAD": (217, 45, 32), "NO TRAFFIC": (102, 112, 133)}
 NAVY, GREY = (31, 56, 100), (110, 118, 135)
 
+
+def _logo(p, x, y, s=26):
+    """Homerx icon (rounded square, house, Wi-Fi arcs) drawn with the tiny PDF writer; (x, y) = bottom-left."""
+    import math
+    k = s / 64.0
+    P = lambda a, b: (x + a * k, y + (64 - b) * k)
+    p.rect(x, y, s, s, fill=(42, 111, 219))
+    p.polyline([P(10, 31), P(32, 12), P(54, 31)], (255, 255, 255), 1.6)
+    p.polyline([P(16, 29), P(16, 51), P(20, 53), P(44, 53), P(48, 51), P(48, 29)], (255, 255, 255), 1.6)
+    for r_ in (6.5, 12, 17.5):
+        p.polyline([P(32 + r_ * math.sin(math.radians(t)), 47 - r_ * math.cos(math.radians(t))) for t in range(-48, 49, 8)], (127, 227, 196), 1.4)
+    p.rect(*P(34.4, 48.1)[:1], P(34.4, 48.1)[1], 2.6 * k, 2.6 * k, fill=(127, 227, 196)) if False else None
+
 def _a(s): return str(s).replace("\u2248", "~").replace("\u2193", "down").replace("\u2191", "up").replace("\u2013", "-")
 def _wrap(s, n): return textwrap.wrap(_a(s), n) or [""]
 
@@ -17,18 +30,19 @@ def build_report(status, state=None, label=""):
     def header(sub):
         p = pdf.page(); pg[0] = p
         p.rect(0, H - 54, W, 54, fill=NAVY)
-        p.text(40, H - 28, "Wi-Fi client assessment" + (f" - {label}" if label else ""), 16, "F2", (255, 255, 255))
-        p.text(40, H - 44, sub, 8.5, "F1", (205, 215, 235)); y[0] = H - 80
+        _logo(p, 40, H - 46, 36)
+        p.text(86, H - 28, "Homerx  |  Wi-Fi client assessment" + (f" - {label}" if label else ""), 16, "F2", (255, 255, 255))
+        p.text(86, H - 44, sub, 8.5, "F1", (205, 215, 235)); y[0] = H - 80
     def need(h):
         if y[0] - h < 50: header(f"generated {gen} (continued)")
     header(f"generated {gen} - {len(rows)} client(s), {rows[0]['secs'] if rows else '?'} s window")
     p = pg[0]
     if m:
-        p.rect(40, y[0] - 22, 90, 22, fill=GRADE.get(m.get("grade"), GREY)); p.text(48, y[0] - 15, f"Overall: {m.get('grade', '-')}", 10, "F2", (255, 255, 255))
+        p.rect(40, y[0] - 22, 118, 22, fill=GRADE.get(m.get("grade"), GREY)); p.text(48, y[0] - 15, f"Overall: {m.get('grade', '-')}", 10, "F2", (255, 255, 255))
         bits = [f"{m.get('good', 0)} good", f"{m.get('marginal', 0)} marginal", f"{m.get('bad', 0)} bad"]
         if m.get("no_traffic"): bits.append(f"{m['no_traffic']} no traffic")
         if m.get("load_only"): bits.append(f"{m['load_only']} load only")
-        p.text(142, y[0] - 15, ", ".join(bits), 10, "F1"); y[0] -= 38
+        p.text(170, y[0] - 15, ", ".join(bits), 10, "F1"); y[0] -= 38
         line = f"Total delivered {m.get('measured_total', 0)} Mbps vs {m.get('required_total', 0)} Mbps needed"
         if m.get("util_max") is not None: line += f"; radio airtime up to {m['util_max']}% busy"
         p.text(40, y[0], line, 9.5, "F1"); y[0] -= 14
