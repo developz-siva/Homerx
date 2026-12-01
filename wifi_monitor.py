@@ -435,7 +435,7 @@ def build_backend(cfg):
     try:
         if b == "auto":
             b = detect_backend(r)
-            if not b: raise ConnectionError("connected, but this device has none of wl / iw / wlanconfig - pick the backend by hand")
+            if not b: raise ConnectionError("connected, but this device has none of wl / iw / wlanconfig. If the console shows a '>' prompt, set Shell command to sh (so the dashboard reaches the # shell). Otherwise pick the backend by hand under Connection (wl for Broadcom, iw, or qca) and enter the radios, e.g. wl0,wl1")
         if b not in BACKENDS or b in ("sim", "local"): raise ConnectionError(f"unknown backend '{b}'")
         if b in ("wl", "qca") and not ifaces:
             ifaces = detect_ifaces(r, b)
