@@ -1448,6 +1448,7 @@ def serve(mon, bind, port):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", choices=BACKENDS, help="wifi tool set on the device (default: auto-detect)")
+    ap.add_argument("--open", action="store_true", help="open the dashboard in your web browser when it starts")
     ap.add_argument("--setup", action="store_true", help="start with no connection and choose serial / telnet / SSH in the dashboard (this is also the default when no device is given)")
     ap.add_argument("--transport", choices=["ssh", "telnet", "serial", "ubus"], default="ssh",
                     help="how to reach the AP: ssh (default), telnet, serial console, or ubus-over-HTTP web API (OpenWrt/prplOS)")
@@ -1529,6 +1530,9 @@ def main():
             except Exception as e: sys.stderr.write(f"[error] {e}\n")
     threading.Thread(target=bg, daemon=True).start()
     print(f"Dashboard: http://{a.bind}:{a.port}/   (Ctrl-C to stop)")
+    if a.open:
+        import webbrowser
+        threading.Timer(1.5, lambda: webbrowser.open(f"http://{'127.0.0.1' if a.bind in ('0.0.0.0', '::') else a.bind}:{a.port}/")).start()
     try: serve(mon, a.bind, a.port)
     except KeyboardInterrupt: pass
 

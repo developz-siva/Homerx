@@ -2,6 +2,12 @@
 
 Windows: use `py` (or `python`). macOS / Linux: `python3`. Run everything from the project folder. `Ctrl+C` stops a program.
 
+## 0. Fastest way to start
+- **Windows:** double-click **`start.bat`** (iperf server PC: edit and double-click **`start-iperf.bat`** too).
+- **Mac:** double-click **`start.command`** (if macOS blocks it: right-click > Open once, or run `chmod +x start.command`), or `./start.sh`.
+- Either way the dashboard opens in your browser at http://127.0.0.1:8080 - choose Serial / Telnet / SSH under **Connection**.
+- Plain command, same thing: `py wifi_monitor.py --setup --open`
+
 ## 1. One-time setup
 ```
 git clone https://github.com/developz-siva/Homerx.git        # first time
