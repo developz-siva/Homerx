@@ -1402,6 +1402,10 @@ def serve(mon, bind, port):
                 self.send_response(code); self.send_header("Content-Type", ct); self.send_header("Content-Length", str(len(body)))
                 for k, v in hdr.items(): self.send_header(k, v)
                 self.end_headers(); self.wfile.write(body); return
+            elif u.path == "/yt":
+                p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "youtube_test.html")
+                try: body, ct = open(p, "rb").read(), "text/html; charset=utf-8"
+                except OSError: body, ct = b"youtube_test.html is missing", "text/plain"
             elif u.path == "/api/connection": body, ct = json.dumps({**mon.conn_public(), "form": mon.saved_form(), "transports": list(TRANSPORTS)}).encode(), "application/json"
             elif u.path == "/api/ports": body, ct = json.dumps(list_serial_ports()).encode(), "application/json"
             elif u.path == "/api/config": body, ct = json.dumps(mon.config()).encode(), "application/json"
@@ -1423,6 +1427,10 @@ def serve(mon, bind, port):
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
         def do_POST(self):
             u = urlparse(self.path)
+            if u.path == "/api/yt-log":                                       # lines from the /yt test page, printed on this PC's console
+                try: n = min(int(self.headers.get("Content-Length") or 0), 2000); print(f"[yt {self.client_address[0]}] " + self.rfile.read(n).decode("utf-8", "replace"), flush=True)
+                except Exception: pass
+                self.send_response(204); self.end_headers(); return
             if u.path == "/api/capture":                                      # raw pcap upload (this machine only)
                 if self.client_address[0] not in ("127.0.0.1", "::1"): self.send_error(403, "captures can only be loaded from this machine"); return
                 try: n = int(self.headers.get("Content-Length") or 0)

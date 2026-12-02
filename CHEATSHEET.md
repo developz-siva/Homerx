@@ -93,3 +93,8 @@ py -m pytest -q                       # full test suite (about 4 min; stop iperf
 py -m pytest test_capture.py -q       # one file
 git pull                              # then restart the dashboard
 ```
+
+## YouTube playback test page
+Start the dashboard with `--bind 0.0.0.0` (so phones/TVs can reach it), then open `http://<PC-IP>:8080/yt` on the client under test.
+It plays a YouTube video through the IFrame Player API and shows state, quality, buffer %, stall count/seconds and quality changes; each event is also printed on the PC console as `[yt <client-ip>] ...`.
+Run it with the client's row set to Observe in Test clients, so the AP's throughput numbers and the app's own quality/stall numbers cover the same window.
