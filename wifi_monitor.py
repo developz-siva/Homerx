@@ -17,7 +17,7 @@ import argparse, csv, json, os, random, re, shlex, socket, subprocess, sys, thre
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import capture, discovery, memwatch, pingmon, planner, report, speedtools
-from transport import Runner, SerialRunner, SshPasswordRunner, TelnetRunner, UbusHttpRunner
+from transport import Runner, SerialRunner, SshPasswordRunner, TelnetRunner, ssh_shell_runner, UbusHttpRunner
 import urllib.parse
 from urllib.parse import urlparse, parse_qs
 from advisor import advise, advise_radio, resolve_type, norm_type, PROFILES
@@ -439,6 +439,12 @@ def build_backend(cfg):
                 try: r._raw(((cfg.get("shell_cmd") or "").strip() or "sh") + "\n", 1.5)
                 except Exception: pass
                 b = detect_backend(r)
+            if not b and isinstance(r, SshPasswordRunner):      # SSH login may land on a '>' CLI where one-shot commands fail: use an interactive session and type sh
+                try:
+                    r.close(); r = ssh_shell_runner(r.host, r.user, r.port, r.password, (cfg.get("shell_cmd") or "").strip() or None)
+                    b = detect_backend(r)
+                except ConnectionError: raise
+                except Exception: pass
             if not b:
                 try: seen = " ".join(r.run("echo shell=$0; which wl iw wlanconfig 2>&1; wl ver 2>&1 | head -3", timeout=12).split())[:300]
                 except Exception as e: seen = f"(could not read the device: {e})"
@@ -1195,7 +1201,7 @@ th{color:var(--mut);font-weight:500}.mut{color:var(--mut)}.tag{display:inline-bl
 <label data-t="ubus">Web address<input id=f_http_url placeholder="http://192.168.1.1"></label>
 <label data-t="serial telnet ssh ubus">User (if asked)<input id=f_user autocomplete=off></label>
 <label data-t="serial telnet ssh ubus">Password<input id=f_password type=password autocomplete=new-password></label>
-<label data-t="serial telnet">Shell command (blank = auto)<input id=f_shell_cmd placeholder="sh  (none = skip)" style="min-width:150px"></label>
+<label data-t="serial telnet ssh">Shell command (blank = auto)<input id=f_shell_cmd placeholder="sh  (none = skip)" style="min-width:150px"></label>
 <label data-t="local">LAN to scan<input id=f_subnet placeholder="192.168.1.0/24"></label>
 <label data-t="serial telnet ubus">Max flows/poll<input id=f_max_flows placeholder="default" style="min-width:90px"></label>
 </div>

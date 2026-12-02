@@ -57,6 +57,36 @@ class SshPasswordRunner:
                     self.close()
                     if attempt: _warn(f"`{cmd}` failed: {e}"); return ""
 
+class _ChanSerial:
+    """Gives a paramiko interactive channel the small serial API SerialRunner uses (write / read / reset_input_buffer / close)."""
+    def __init__(self, chan): self.chan = chan
+    def write(self, b): self.chan.send(b)
+    def read(self, n=4096):
+        import socket
+        self.chan.settimeout(0.2)
+        try: return self.chan.recv(n)
+        except socket.timeout: return b""
+        except Exception: return b""
+    def reset_input_buffer(self):
+        while self.chan.recv_ready(): self.chan.recv(65536)
+    def close(self):
+        try: self.chan.close()
+        except Exception: pass
+
+def ssh_shell_runner(host, user, port, password, shell_cmd=None):
+    """Interactive SSH session (for devices whose SSH login lands on a '>' CLI): types `sh` like the serial runner, then runs commands the marker way."""
+    try: import paramiko
+    except ImportError: raise ConnectionError("SSH with a password needs paramiko on this PC:  pip install paramiko")
+    c = paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    try: c.connect(host, port, user, password, timeout=8, banner_timeout=8, auth_timeout=10, allow_agent=False, look_for_keys=False)
+    except Exception as e: raise ConnectionError(f"ssh to {host}:{port} failed: {e}")
+    chan = c.invoke_shell(width=250, height=50)
+    r = SerialRunner(None, _serial=_ChanSerial(chan), shell_cmd=shell_cmd)
+    r.host, r._client = host, c
+    _close = r.close
+    r.close = lambda: (_close(), c.close())
+    return r
+
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][A-Z0-9]")
 
 def at_cli_prompt(text):

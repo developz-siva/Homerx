@@ -97,3 +97,24 @@ class UbusT(unittest.TestCase):
         srv.shutdown()
 
 if __name__ == "__main__": unittest.main()
+
+
+class SshShellFallback(unittest.TestCase):
+    def test_chan_adapter_drives_serial_runner(self):
+        import transport as t
+        class Chan:
+            def __init__(s): s.buf=b"login ok\r\n> "; s.sh=False; s.sent=[]
+            def send(s,b):
+                x=b.decode(); s.sent.append(x)
+                for l in x.split("\n"):
+                    l=l.strip()
+                    if l=="" and not s.sh: s.buf+=b"> "
+                    elif l=="sh": s.sh=True; s.buf+=b"# "
+                    elif s.sh and l.endswith("echo __WM_E''ND_1__"): s.buf+=b"hello\n__WM_END_1__\n# "
+            def recv_ready(s): return bool(s.buf)
+            def recv(s,n=4096):
+                b,s.buf=s.buf[:n],s.buf[n:]; return b
+            def settimeout(s,x): pass
+            def close(s): pass
+        ch=Chan(); r=t.SerialRunner(None,_serial=t._ChanSerial(ch))
+        self.assertTrue(ch.sh); self.assertEqual(r.run("echo hello").strip(),"hello")
