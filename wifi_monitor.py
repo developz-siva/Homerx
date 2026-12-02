@@ -442,6 +442,7 @@ def build_backend(cfg):
             if not b:
                 try: seen = " ".join(r.run("echo shell=$0; which wl iw wlanconfig 2>&1; wl ver 2>&1 | head -3", timeout=12).split())[:300]
                 except Exception as e: seen = f"(could not read the device: {e})"
+                seen += (" | Console transcript: " + getattr(r, "transcript", "")[-700:]) if getattr(r, "transcript", "") else ""
                 raise ConnectionError(f"Device replied: {seen} | " + "connected, but this device has none of wl / iw / wlanconfig. If the console shows a '>' prompt, set Shell command to sh (so the dashboard reaches the # shell). Otherwise pick the backend by hand under Connection (wl for Broadcom, iw, or qca) and enter the radios, e.g. wl0,wl1")
         if b not in BACKENDS or b in ("sim", "local"): raise ConnectionError(f"unknown backend '{b}'")
         if b in ("wl", "qca") and not ifaces:
