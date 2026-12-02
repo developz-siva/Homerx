@@ -93,18 +93,14 @@ class SerialRunner:
             if c: buf += c; end = max(end, time.time() + 0.3)
         return buf.decode(errors="replace")
     def _raw(self, text, wait):
-        self.s.write(text.replace("\r\n", "\n").replace("\n", "\r\n").encode()); out = self._drain(wait)
+        self.s.write(text.encode()); out = self._drain(wait)
         self.transcript = (getattr(self, "transcript", "") + f">>{text!r}\n<<{out!r}\n")[-1500:]
         return out
     def _enter_shell(self, shell_cmd):
         """Many consoles log in to a '>' CLI and need `sh` (or similar) to get the '#' shell. shell_cmd: None/'' = automatic ('sh' when the prompt ends in '>'), 'none' = never."""
         if (shell_cmd or "").lower() == "none": return
         out = self._raw("\n", 1.0)
-        for _ in range(2):
-            if shell_cmd or at_cli_prompt(out):
-                self._raw((shell_cmd or "sh") + "\n", 1.5); out = self._raw("\n", 1.0)
-                if shell_cmd or not at_cli_prompt(out): break
-            else: break
+        if shell_cmd or at_cli_prompt(out): self._raw((shell_cmd or "sh") + "\n", 1.5)
     def _login(self, user, password):
         out = self._raw("\n", 1.5).lower()
         if "login:" in out:
@@ -119,7 +115,7 @@ class SerialRunner:
             self.n += 1
             tag, marker = f"__WM_E''ND_{self.n}__", f"__WM_END_{self.n}__"
             self.s.reset_input_buffer()
-            self.s.write(f"{cmd}; echo {tag}\r\n".encode())
+            self.s.write(f"{cmd}; echo {tag}\n".encode())
             buf, end = "", time.time() + timeout
             while time.time() < end:
                 c = self.s.read(4096)
