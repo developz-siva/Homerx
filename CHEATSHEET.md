@@ -124,3 +124,5 @@ Example: phone A watches YouTube, laptop B is on a Teams call, console C plays a
 5. While the window runs, use the real apps: on phone A open `http://<PC-IP>:8080/yt` and press Start (or any YouTube video); on B join/hold a Teams, Meet or Skype call with video and audio; on C stay in a live game match; D downloads.
 6. When the countdown ends, read **Test result** (PASS/FAIL per step) and press **Download PDF report**.
 Tips: start all apps within the first few seconds so the traffic overlaps for the whole window; use the same duration, clients and apps for each firmware/AP you compare; use the Teams profile for Meet and Skype.
+
+Note: `start.bat` now starts with `--bind 0.0.0.0`, so other devices can open `http://<PC-IP>:8080/yt`. Other devices can only view; changing the connection and starting tests still works only from the PC itself. To keep it local: `start.bat --bind 127.0.0.1`. The "Ping during test" box in Test clients is ticked by default; untick it to skip pinging.

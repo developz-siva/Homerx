@@ -1585,7 +1585,12 @@ def main():
                 if a.console and mon.state.get("ts"): print_table(mon.state); print_insights(mon.state)
             except Exception as e: sys.stderr.write(f"[error] {e}\n")
     threading.Thread(target=bg, daemon=True).start()
-    print(f"Dashboard: http://{a.bind}:{a.port}/   (Ctrl-C to stop)")
+    print(f"Dashboard: http://{'127.0.0.1' if a.bind in ('0.0.0.0', '::') else a.bind}:{a.port}/   (Ctrl-C to stop)")
+    if a.bind in ("0.0.0.0", "::"):
+        try:
+            import iperf_agent; ips = [i for i in iperf_agent.local_ips() if not i.startswith("127.")]
+        except Exception: ips = []
+        for i in ips: print(f"  Other devices on this network can open  http://{i}:{a.port}/yt  (YouTube test page). Changing connections and starting tests stays on this PC only.")
     if a.open:
         import webbrowser
         threading.Timer(1.5, lambda: webbrowser.open(f"http://{'127.0.0.1' if a.bind in ('0.0.0.0', '::') else a.bind}:{a.port}/")).start()
