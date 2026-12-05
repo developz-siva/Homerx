@@ -37,6 +37,19 @@ def build_report(status, state=None, label=""):
         if y[0] - h < 50: header(f"generated {gen} (continued)")
     header(f"generated {gen} - {len(rows)} client(s), {rows[0]['secs'] if rows else '?'} s window")
     p = pg[0]
+    sc = status.get("scorecard")
+    if sc:
+        SC = {"PASS": (18, 183, 106), "FAIL": (217, 45, 32)}
+        p.rect(40, y[0] - 26, 515, 26, fill=SC.get(sc["overall"], GREY)); p.text(48, y[0] - 18, f"TEST RESULT: {sc['overall']}", 13, "F2", (255, 255, 255)); y[0] -= 38
+        for ln in _wrap(sc["text"], 100): p.text(40, y[0], ln, 9.5, "F1"); y[0] -= 12
+        y[0] -= 6
+        for st in sc["steps"]:
+            for ln in [None] + _wrap(st["summary"], 88)[:3]:
+                if ln is None:
+                    p.rect(40, y[0] - 3, 40, 13, fill=SC.get(st["status"], GREY)); p.text(44, y[0], st["status"], 8.5, "F2", (255, 255, 255)); p.text(88, y[0], _a(st["title"])[:92], 9, "F2"); y[0] -= 12
+                else: p.text(88, y[0], ln, 8.5, "F1", (80, 80, 80)); y[0] -= 11
+            y[0] -= 4
+        y[0] -= 6
     if m:
         p.rect(40, y[0] - 22, 118, 22, fill=GRADE.get(m.get("grade"), GREY)); p.text(48, y[0] - 15, f"Overall: {m.get('grade', '-')}", 10, "F2", (255, 255, 255))
         bits = [f"{m.get('good', 0)} good", f"{m.get('marginal', 0)} marginal", f"{m.get('bad', 0)} bad"]

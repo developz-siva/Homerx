@@ -16,7 +16,7 @@ Traffic per client + app/QoS class comes from conntrack byte counters (needs nf_
 import argparse, csv, json, os, random, re, shlex, socket, subprocess, sys, threading, time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import capture, discovery, memwatch, pingmon, planner, report, speedtools
+import capture, discovery, memwatch, pingmon, planner, report, scorecard, speedtools
 from transport import Runner, SerialRunner, SshPasswordRunner, TelnetRunner, ssh_shell_runner, UbusHttpRunner
 import urllib.parse
 from urllib.parse import urlparse, parse_qs
@@ -468,7 +468,7 @@ class Monitor:
         self.rssi_hist, self.mix_hist = {}, {}
         self.prev_surv, self.prev_flow, self.prev_sta, self.prev_bytes = {}, None, {}, {}
         self.cap = {"state": "idle"}
-        self.pingmon = pingmon.PingMonitor()
+        self.pingmon = pingmon.PingMonitor(); self.yt = {}
         self.last_t = None
         self.test, self.tests, self.iperf_from, self.allow_remote_tests, self.iperf_port = None, [], "host", False, 5201
         self.iperf_src, self.bind_client, self.iperf_bin = None, True, None      # iperf_src: -B for tests run from the dashboard; bind_client: put -B <client IP> in the client command
@@ -584,6 +584,7 @@ class Monitor:
                 dn = c["air_down_mbps"] if c.get("air_down_mbps") is not None else c["down_mbps"]; up = c["air_up_mbps"] if c.get("air_up_mbps") is not None else c["up_mbps"]
                 t["samples"].append({"rssi": c["rssi"], "ap_tx": c["ap_tx_phy_mbps"], "sta_tx": c["sta_tx_phy_mbps"],
                                      "retry": c["retry_pct"], "util": r.get("util_pct"), "t": now, "down": dn, "up": up, "band": c["band"], "iface": c["iface"]})
+            elif len(t.setdefault("miss_t", [])) < 5000: t["miss_t"].append(now)       # client not in the AP's station list at this poll
         if self.log_dir: self._log(now, radios, clients)
 
     def _log(self, ts, radios, clients):
@@ -880,7 +881,20 @@ class Monitor:
             res = {"ok": False, "error": f"test failed: {e}"}
         self._finish_test(t, res)
 
+    def note_yt(self, ip, line):
+        """Latest stall / quality numbers reported by the /yt page of a client (matched to that client's test by IP)."""
+        m = re.search(r"stalls=(\d+) stalled_s=([\d.]+) quality_changes=(\d+)(?: last_quality=(\w+))?", line)
+        if m: self.yt[ip] = {"stalls": int(m.group(1)), "stalled_s": float(m.group(2)), "qchg": int(m.group(3)), "quality": m.group(4) or "", "t": time.time()}
+
+    def _conn_summary(self, t, end):
+        """Was the client in the AP's station list for every poll of its test window? (feeds the 'stays connected' result)"""
+        w0, w1 = t.get("win") or (t["started"], end)
+        miss = [x for x in t.get("miss_t", []) if w0 <= x <= w1 + 1]; got = [x for x in t["samples"] if w0 <= x.get("t", w1) <= w1 + 1]
+        runs = scorecard.gap_runs(miss, min(self.interval, 2.0))
+        return {"polls": len(got) + len(miss), "missed": len(miss), "runs": runs, "max_gap_s": round(max(runs) * min(self.interval, 2.0), 1) if runs else 0}
+
     def _finish_test(self, t, res):
+        res["conn"] = self._conn_summary(t, time.time())
         if res.get("ok"):
             res["link"] = _summarise(t["samples"], t.get("util_before"))
             if t["tool"] == "observe":
@@ -902,6 +916,7 @@ class Monitor:
         out = {k: t[k] for k in ("state", "tool", "mode", "mac", "ip", "secs", "streams", "rate", "result")} | {
             "elapsed": round((t.get("finished") or time.time()) - t["started"]), "samples": len(t["samples"])}
         if t.get("server"): out |= {"server": True, "cmd": t["cmd"], "server_ip": t["server_ip"], "others": t["others"], "remaining": max(0, round(t["deadline"] - time.time())), "claimed": t["claimed"], "port": t.get("port")}
+        out |= {"traffic": t.get("traffic"), "started": t.get("started"), "finished": t.get("finished")}
         if t.get("label"): out |= {"required": t["required"], "required_dir": t["required_dir"], "label": t["label"], "host": t.get("host", ""), "demand": t["demand"]}
         if t["tool"] == "observe":
             run = t["state"] == "running"
@@ -916,6 +931,7 @@ class Monitor:
         states = [t["state"] for t in self.tests]
         agg = "waiting" if "waiting" in states else "running" if "running" in states else "done"
         return {"state": agg, "multi": True, "tests": rows, "summary": _multi_summary(self.tests) if agg == "done" else None,
+                "scorecard": scorecard.evaluate({"tests": rows, "ping": self.pingmon.snapshot(series=False) if self.pingmon.targets else None}, self.yt) if agg == "done" else None,
                 "remaining": max([r.get("remaining") or 0 for r in rows] or [0]), "ping": self.pingmon.snapshot() if self.pingmon.targets else None}
 
     def start_capture(self, path, name, remove=True):
@@ -1383,7 +1399,11 @@ h+='</table>';const m=s.summary;
 if(m)h+='<div style="margin-top:10px"><a href="api/test/report.pdf" download style="padding:6px 14px;border-radius:6px;background:var(--a);color:#fff;text-decoration:none">Download PDF report</a></div>';
 if(m){h+=`<div style="margin-top:10px">${badge(m.grade)} <b>${m.good}</b> good, <b>${m.marginal}</b> marginal, <b>${m.bad}</b> bad`+(m.no_traffic?`, <b>${m.no_traffic}</b> with no traffic (app not started?)`:'')+((m.no_result-m.no_traffic)>0?`, <b>${m.no_result-m.no_traffic}</b> no result`:'')+(m.load_only?`, ${m.load_only} iperf load`:'')+` &middot; total ${m.measured_total} Mbps delivered, ${m.required_total} Mbps needed`+(m.overlap_s!=null?` &middot; ran together for ${m.overlap_s}s`:'')+(m.util_max?` &middot; radio up to ${m.util_max}% busy`:'')+'</div>'
 +(m.overlap_s!=null&&m.overlap_s<3?'<div class=hot>The tests barely overlapped - start the helpers on every client first, then press Run all.</div>':'')}
+if(s.scorecard)h=scoreRender(s.scorecard)+h;
 h+=pingRender(s.ping);$('mres').innerHTML=h}
+function scoreRender(c){const col={PASS:'#12b76a',FAIL:'#d92d20','N/A':'#98a2b3','NOT RUN':'#98a2b3'};const chip=(x)=>`<span style="display:inline-block;min-width:44px;text-align:center;padding:1px 8px;border-radius:10px;color:#fff;font-size:12px;font-weight:600;background:${col[x]||'#667085'}">${esc(x)}</span>`;
+let h=`<div style="margin-top:12px;padding:10px 12px;border:2px solid ${col[c.overall]||'#667085'};border-radius:8px"><div style="font-size:16px"><b>Test result: </b>${chip(c.overall)} <span class=mut>${esc(c.text)}</span></div><table style="margin-top:8px">`;
+c.steps.forEach(st=>{h+=`<tr><td>${chip(st.status)}</td><td><b>${esc(st.title)}</b><br><span class=mut>${esc(st.summary)}</span></td></tr>`});return h+'</table></div>'}
 async function tstat(){let s;try{s=await (await fetch('api/test/status')).json()}catch(e){return}if(s.state==='idle'||!s.multi)return;mrender(s)}
 const _t=tick;tick=async function(){await _t();try{const s=await (await fetch('api/state')).json();if(!s.ts)return;insights(s);fillClients(s);plan()}catch(e){}};
 boot();tick();setInterval(tick,3000);</script></body></html>"""
@@ -1428,7 +1448,9 @@ def serve(mon, bind, port):
         def do_POST(self):
             u = urlparse(self.path)
             if u.path == "/api/yt-log":                                       # lines from the /yt test page, printed on this PC's console
-                try: n = min(int(self.headers.get("Content-Length") or 0), 2000); print(f"[yt {self.client_address[0]}] " + self.rfile.read(n).decode("utf-8", "replace"), flush=True)
+                try:
+                    n = min(int(self.headers.get("Content-Length") or 0), 2000); line = self.rfile.read(n).decode("utf-8", "replace"); mon.note_yt(self.client_address[0], line)
+                    if "STATUS" not in line: print(f"[yt {self.client_address[0]}] " + line, flush=True)
                 except Exception: pass
                 self.send_response(204); self.end_headers(); return
             if u.path == "/api/capture":                                      # raw pcap upload (this machine only)

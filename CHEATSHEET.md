@@ -98,3 +98,11 @@ git pull                              # then restart the dashboard
 Start the dashboard with `--bind 0.0.0.0` (so phones/TVs can reach it), then open `http://<PC-IP>:8080/yt` on the client under test.
 It plays a YouTube video through the IFrame Player API and shows state, quality, buffer %, stall count/seconds and quality changes; each event is also printed on the PC console as `[yt <client-ip>] ...`.
 Run it with the client's row set to Observe in Test clients, so the AP's throughput numbers and the app's own quality/stall numbers cover the same window.
+
+## Test result (PASS / FAIL) in the dashboard and PDF
+After a multi-client run, the top of the result and of the PDF shows **TEST RESULT: PASS/FAIL** plus one line per acceptance step:
+1. All stations stay connected - every client must be in the AP's station list for the whole test (2 or more missed polls in a row = disconnect).
+2. Gaming and video streaming without glitch - throughput verdict GOOD, ping loss/p95/jitter within limits (game: 50 ms / 15 ms / 1%), and 0 stalls reported by the `/yt` player page.
+3. File upload/download - the iperf3 run completes and reaches at least 80% of what was asked for.
+4. Calls (Teams / Zoom / voice) - throughput verdict GOOD, ping jitter <= 30 ms, loss <= 1%, round trip <= 2x the one-way limit.
+A step that has no matching client in the run shows N/A and does not affect the overall result. Turn on "ping during the test" so steps 2 and 4 can use latency, jitter and loss.

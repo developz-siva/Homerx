@@ -10,7 +10,7 @@ Quality <select id=q><option>auto<option>small<option>medium<option>large<option
 <pre id=log></pre>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
-var P, T0, stalls=0, stallMs=0, stallAt=0, qchg=0, lastQ="", timer, lg=document.getElementById("log"), el=id=>document.getElementById(id);
+var nt=0, P, T0, stalls=0, stallMs=0, stallAt=0, qchg=0, lastQ="", timer, lg=document.getElementById("log"), el=id=>document.getElementById(id);
 var NAMES={"-1":"unstarted",0:"ended",1:"playing",2:"paused",3:"BUFFERING",5:"cued"};
 function log(m){var t=((Date.now()-(T0||Date.now()))/1000).toFixed(1); lg.textContent=t+"s  "+m+"\n"+lg.textContent; try{navigator.sendBeacon("/api/yt-log",t+"s "+m)}catch(e){}}
 function vid(s){var m=s.match(/(?:v=|youtu\.be\/|embed\/)([\w-]{11})/); return m?m[1]:s.trim();}
@@ -24,11 +24,12 @@ function go(){
       if(s==0)summary();},
     onPlaybackQualityChange:function(e){qchg++; log("quality -> "+e.data);},
     onError:function(e){log("ERROR "+e.data);}}});
-  timer=setInterval(tick,1000);
+  timer=setInterval(function(){tick(); if(++nt%3==0)status();},1000);
 }
 function tick(){ if(!P||!P.getCurrentTime)return; var q=P.getPlaybackQuality();
   el("ql").textContent=q; el("qc").textContent=qchg; el("sc").textContent=stalls; el("sd").textContent=((stallMs+(stallAt?Date.now()-stallAt:0))/1000).toFixed(1);
   el("bf").textContent=Math.round(P.getVideoLoadedFraction()*100)+"%"; el("pl").textContent=Math.round(P.getCurrentTime()); }
+function status(){ if(!P||!P.getPlaybackQuality)return; try{navigator.sendBeacon("/api/yt-log","STATUS stalls="+stalls+" stalled_s="+((stallMs+(stallAt?Date.now()-stallAt:0))/1000).toFixed(1)+" quality_changes="+qchg+" last_quality="+P.getPlaybackQuality())}catch(e){} }
 function summary(){ log("SUMMARY stalls="+stalls+" stalled_s="+(stallMs/1000).toFixed(1)+" quality_changes="+qchg+" last_quality="+P.getPlaybackQuality()); }
 function stop(){ if(P&&P.destroy){summary();P.destroy();P=null;} clearInterval(timer); }
 </script>
