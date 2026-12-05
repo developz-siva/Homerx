@@ -69,3 +69,13 @@ class MemoryEnable(unittest.TestCase):
         try: self.assertEqual(r, {"ok": True, "interval": 30}); self.assertIsNotNone(m.mem)
         finally:
             if m.mem: m.mem.stopped = True
+
+
+class ClientSetup(unittest.TestCase):
+    def test_launcher_gets_the_dashboard_address_and_crlf(self):
+        b = w.client_file("start-client.bat", "192.168.10.76:8080").decode()
+        self.assertIn("set DASH=http://192.168.10.76:8080", b); self.assertNotIn("@DASHBOARD@", b); self.assertIn("\r\n", b)
+        self.assertIn("http://192.168.10.76:8080", w.client_file("start-client.command", "192.168.10.76:8080").decode())
+        self.assertIn(b"def main", w.client_file("iperf_client.py", "x"))
+    def test_page_lists_downloads(self):
+        p = w.client_page("192.168.10.76:8080"); self.assertIn("/client/start-client.bat", p); self.assertIn("python iperf_client.py --dashboard http://192.168.10.76:8080", p)

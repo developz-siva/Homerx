@@ -126,3 +126,10 @@ Example: phone A watches YouTube, laptop B is on a Teams call, console C plays a
 Tips: start all apps within the first few seconds so the traffic overlaps for the whole window; use the same duration, clients and apps for each firmware/AP you compare; use the Teams profile for Meet and Skype.
 
 Note: `start.bat` now starts with `--bind 0.0.0.0`, so other devices can open `http://<PC-IP>:8080/yt`. Other devices can only view; changing the connection and starting tests still works only from the PC itself. To keep it local: `start.bat --bind 127.0.0.1`. The "Ping during test" box in Test clients is ticked by default; untick it to skip pinging.
+
+## One-click client setup (laptops / phones)
+In the dashboard's Test clients card press **Client setup** (or open `http://<dashboard PC IP>:8080/client` on the client itself). It offers:
+- Windows: download **start-client.bat**, double-click. Mac/Linux: **start-client.command**.
+- Android: three Termux commands shown on the page (address already filled in).
+- iPhone/iPad: use Observe (no helper can run on iOS).
+The launcher already contains the dashboard address (the address the client used to open the page), so nothing is typed. If you run `iperf_client.py` by hand without `--dashboard`, it asks once for the dashboard PC's IP (port 8080 assumed) and remembers it. The iperf server IP is not needed on the client: the dashboard passes it along, whether it is the same PC or another one.

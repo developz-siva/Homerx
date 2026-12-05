@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import capture, discovery, memwatch, pingmon, planner, report, scorecard, speedtools
 from transport import Runner, SerialRunner, SshPasswordRunner, TelnetRunner, ssh_shell_runner, UbusHttpRunner
 import urllib.parse
+from html import escape as html_escape
 from urllib.parse import urlparse, parse_qs
 from advisor import advise, advise_radio, resolve_type, norm_type, PROFILES
 
@@ -1261,7 +1262,7 @@ th{color:var(--mut);font-weight:500}.mut{color:var(--mut)}.tag{display:inline-bl
 <div style="max-height:460px;overflow:auto"><table id=mt><tr><th>Client</th><th>Doing</th><th>Quality / test</th><th>&times;</th><th class=iph>How</th><th class=iph>UDP Mbps</th><th></th></tr></table></div>
 <div class=ctl style="margin-top:10px"><label>Duration (s)<input id=md type=number value=15 min=5 max=120 style="min-width:80px"></label>
 <label title="Ping the gateway, the internet and every client in this run for the whole test, and graph it"><span>Ping during test</span><input id=mping type=checkbox checked style="min-width:0;width:auto"></label><label>Gateway / LAN to ping<input id=mlan placeholder="auto (default gateway + AP)" style="min-width:170px"></label><label>Internet hosts<input id=mwan value="8.8.8.8, 1.1.1.1" style="min-width:150px"></label><label class=iph>Demand (iperf rows)<select id=mdem><option value=target>Exactly what each needs</option><option value=max>Flat out (shows headroom)</option></select></label>
-<label>&nbsp;<span><button id=mrun style="font:inherit;padding:7px 16px;border-radius:6px;border:0;background:var(--a);color:#fff;cursor:pointer">Run all</button> <span id=mcount class=mut></span></span></label></div>
+<label>&nbsp;<span><button id=mrun style="font:inherit;padding:7px 16px;border-radius:6px;border:0;background:var(--a);color:#fff;cursor:pointer">Run all</button> <a href="client" target=_blank style="margin-left:8px;font-size:13px" title="Download a one-click launcher for laptops/phones that starts the iperf client">Client setup</a> <span id=mcount class=mut></span></span></label></div>
 <div id=mres></div><div id=pr style="margin-top:12px"></div></div>
 <div class=grid id=radios></div><div class=card style="margin-top:14px"><h2>Traffic by class (Mbps)</h2><div id=cls></div></div>
 <div class=card><h2>Insights &amp; recommendations</h2><div id=ins></div></div>
@@ -1419,6 +1420,32 @@ async function tstat(){let s;try{s=await (await fetch('api/test/status')).json()
 const _t=tick;tick=async function(){await _t();try{const s=await (await fetch('api/state')).json();if(!s.ts)return;insights(s);fillClients(s);plan()}catch(e){}};
 boot();tick();setInterval(tick,3000);</script></body></html>"""
 
+def client_file(name, host):
+    """iperf_client.py as is; the launchers with this dashboard's address filled in (the address the client used to reach us)."""
+    d = os.path.dirname(os.path.abspath(__file__))
+    data = open(os.path.join(d, name), "rb").read()
+    if name == "iperf_client.py": return data
+    txt = data.decode().replace("@DASHBOARD@", "http://" + host if host else "@DASHBOARD@")
+    txt = txt.replace("\r\n", "\n")
+    return (txt.replace("\n", "\r\n") if name.endswith(".bat") else txt).encode()
+
+def client_page(host, mon=None):
+    dash = "http://" + (host or "PC-IP:8080"); h = html_escape(dash); srv = html_escape((getattr(mon, "iperf_server_ip", None) or "").strip()) if mon else ""
+    return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Homerx client setup</title>
+<style>body{{font:16px system-ui;margin:16px;max-width:760px;background:#111;color:#eee}}a.b{{display:inline-block;padding:10px 16px;border-radius:8px;background:#2a6fdb;color:#fff;text-decoration:none;margin:4px 0}}code,pre{{background:#000;padding:6px 8px;border-radius:6px;display:block;overflow:auto}}h3{{margin-top:22px}}.m{{opacity:.7}}</style>
+<h2>Homerx - set up this device as a test client</h2>
+<p>Dashboard: <b>{h}</b>{(' &middot; iperf server: <b>' + srv + '</b> (the dashboard hands this to the client for you)') if srv else ''}</p>
+<h3>Windows laptop</h3><a class=b href="/client/start-client.bat">Download start-client.bat</a>
+<p class=m>Double-click it. It fetches the helper from the dashboard and keeps running; needs Python (<code style="display:inline">py</code>) and iperf3 (unzip to C:\iperf3). Leave the window open during tests.</p>
+<h3>Mac / Linux laptop</h3><a class=b href="/client/start-client.command">Download start-client.command</a>
+<p class=m>Run: <code>sh start-client.command</code> (needs python3 and iperf3).</p>
+<h3>Android phone (Termux)</h3>
+<pre>pkg install python iperf3 curl
+curl -s {h}/client/iperf_client.py -o iperf_client.py
+python iperf_client.py --dashboard {h}</pre>
+<h3>iPhone / iPad</h3><p class=m>No helper can run on iOS. Use <b>Observe</b> for these devices in Test clients (nothing to install).</p>
+<p class=m>Then in the dashboard, set this device's row to <b>iperf3</b> and press Run all.</p>"""
+
 def serve(mon, bind, port):
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -1433,6 +1460,13 @@ def serve(mon, bind, port):
                 self.send_response(code); self.send_header("Content-Type", ct); self.send_header("Content-Length", str(len(body)))
                 for k, v in hdr.items(): self.send_header(k, v)
                 self.end_headers(); self.wfile.write(body); return
+            elif u.path in ("/client", "/client/"): body, ct = client_page(self.headers.get("Host") or "", mon).encode(), "text/html; charset=utf-8"
+            elif u.path.startswith("/client/") and u.path[8:] in ("iperf_client.py", "start-client.bat", "start-client.command"):
+                try: body, ct = client_file(u.path[8:], self.headers.get("Host") or ""), "text/plain; charset=utf-8"
+                except OSError: self.send_error(404); return
+                if u.path[8:] != "iperf_client.py":                                          # a launcher: offer it as a download
+                    self.send_response(200); self.send_header("Content-Type", "application/octet-stream"); self.send_header("Content-Disposition", f'attachment; filename="{u.path[8:]}"')
+                    self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
             elif u.path == "/yt":
                 p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "youtube_test.html")
                 try: body, ct = open(p, "rb").read(), "text/html; charset=utf-8"

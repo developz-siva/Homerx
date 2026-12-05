@@ -13,7 +13,7 @@ You never have to type the iperf3 command on the client.
 The dashboard must be started with  --bind 0.0.0.0  so this device can reach it. The device is recognised by its IP address.
 Needs iperf3 on this device (use --iperf-bin if it is not on PATH). Python standard library only.
 """
-import argparse, ipaddress, json, shutil, subprocess, sys, time, urllib.request
+import argparse, ipaddress, json, os, shutil, subprocess, sys, time, urllib.request
 
 BAD = {}                                                    # candidate path -> why it cannot be run
 
@@ -76,15 +76,39 @@ def build_argv(job, iperf_bin="iperf3", bind="auto"):
 def fetch(url):
     with urllib.request.urlopen(url, timeout=5) as r: return json.loads(r.read())
 
+SAVE = os.path.join(os.path.expanduser("~"), ".homerx_client.json")
+
+def norm_dashboard(v):
+    """'192.168.10.76', '192.168.10.76:8080' or a full URL -> 'http://host:port' (port 8080 unless given)."""
+    v = (v or "").strip().rstrip("/")
+    if not v: return ""
+    if "://" not in v: v = "http://" + v
+    hostport = v.split("://", 1)[1].split("/")[0]
+    return v.split("/", 3)[0] + "//" + hostport + ("" if ":" in hostport else ":8080")
+
+def ask_dashboard():
+    """No --dashboard given: use the saved one, or ask once (Enter keeps the saved value) and remember it."""
+    try: saved = json.load(open(SAVE)).get("dashboard", "")
+    except Exception: saved = ""
+    if not sys.stdin or not sys.stdin.isatty(): return saved
+    shown = f" [{saved}]" if saved else ""
+    v = norm_dashboard(input(f"IP address of the PC that runs the Homerx dashboard (the same PC as the iperf server unless you set up two){shown}: ") or saved)
+    if v:
+        try: json.dump({"dashboard": v}, open(SAVE, "w"))
+        except OSError: pass
+    return v
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dashboard", required=True, help="dashboard URL, e.g. http://192.168.1.20:8080")
+    ap.add_argument("--dashboard", help="dashboard IP or URL, e.g. 192.168.1.20 or http://192.168.1.20:8080 (asked for, and remembered, when left out)")
     ap.add_argument("--iperf-bin", default="iperf3", help="path to iperf3 if not on PATH")
     ap.add_argument("--bind", metavar="IP", help="this device's Wi-Fi IP: used as iperf3 -B and to identify this device to the dashboard "
                     "(needed when the device reaches the dashboard over a different network, e.g. a management address)")
     ap.add_argument("--no-bind", action="store_true", help="never add -B (ignore the address the dashboard suggests)")
     ap.add_argument("--poll", type=float, default=1.0, help="seconds between checks (default 1)")
     a = ap.parse_args()
+    a.dashboard = norm_dashboard(a.dashboard) or ask_dashboard()
+    if not a.dashboard: sys.exit("no dashboard address given: run again and enter the IP of the PC that runs start.bat")
     exe = find_iperf3(a.iperf_bin)
     if not exe: sys.exit("iperf3 was not found" + (f" at {a.iperf_bin}" if a.iperf_bin != "iperf3" else "") + "." + bad_hint() + " Searched PATH, this folder and the usual install folders. Pass --iperf-bin \"C:\\path\\to\\iperf3.exe\" (file or folder) or install it.")
     print(f"using {exe}", flush=True)
