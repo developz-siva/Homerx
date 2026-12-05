@@ -1022,7 +1022,7 @@ class Monitor:
         old = self.mem
         if old: old.stopped = True
         self.mem = None
-        mode = cfg.get("mem_mode") or "off"
+        mode = cfg.get("mem_mode") or ("same" if runner is not None and (cfg.get("transport") or "ssh") in ("serial", "telnet", "ssh") else "off")
         if mode == "off": return
         if mode == "same":
             if runner is None: raise ConnectionError("memory collection over the same connection needs a device connection (not Demo / This computer)")
@@ -1041,6 +1041,17 @@ class Monitor:
         col.fast_check = lambda: bool(self.active())
         self.mem = col
         threading.Thread(target=col.loop, daemon=True).start()
+
+    def enable_memory(self, interval=None):
+        """Start memory collection on the device the dashboard is connected to - works with no clients, or clients with no traffic."""
+        if self.runner is None: return {"error": "Connect to the device first (Connection card), then start memory collection."}
+        try: iv = int(interval) if str(interval or "").strip() else 60
+        except ValueError: iv = 60
+        form = self.saved_form()
+        try: self.set_memory({"mem_mode": "same", "mem_interval": iv, "transport": self.conn.get("info", {}).get("transport"), "host": form.get("host"), "mem_label": form.get("mem_label") or ""}, self.runner)
+        except Exception as e: return {"error": f"memory collection not started: {e}"}
+        if self.settings_path and form: self._save_form({**form, "mem_mode": "same", "mem_interval": iv})
+        return {"ok": True, "interval": max(5, iv)}
 
     def connect(self, cfg, test=False, save=True):
         """Open the connection described by cfg and (unless test) make it the active one. Returns {ok, error, ...}."""
@@ -1225,7 +1236,7 @@ th{color:var(--mut);font-weight:500}.mut{color:var(--mut)}.tag{display:inline-bl
 <div class=mut data-t="ssh" style="margin:-4px 0 10px">SSH: leave Password blank to use your SSH key, or enter the password (needs <code>pip install paramiko</code> on this PC).</div>
 <h2 style="margin-top:6px">Memory collection (optional)</h2>
 <div class=ctl>
-<label>Collect memory via<select id=f_mem_mode><option value=off>Off</option><option value=same>Same connection as above</option><option value=telnet>Separate telnet login</option><option value=ssh>Separate SSH login</option></select></label>
+<label>Collect memory via<select id=f_mem_mode><option value=same>Same connection as above (on)</option><option value=off>Off</option><option value=telnet>Separate telnet login</option><option value=ssh>Separate SSH login</option></select></label>
 <label data-m="telnet ssh">Device IP (blank = same)<input id=f_mem_host></label>
 <label data-m="telnet ssh">Port<input id=f_mem_port style="min-width:80px"></label>
 <label data-m="telnet ssh">User (if asked)<input id=f_mem_user autocomplete=off></label>
@@ -1479,6 +1490,7 @@ def serve(mon, bind, port):
             if u.path == "/api/connect": body = json.dumps(mon.connect(req)).encode()
             elif u.path == "/api/connect/test": body = json.dumps(mon.connect(req, test=True)).encode()
             elif u.path == "/api/disconnect": body = json.dumps(mon.disconnect()).encode()
+            elif u.path == "/api/mem/start": body = json.dumps(mon.enable_memory(req.get("interval"))).encode()
             elif u.path == "/api/mem/event": body = json.dumps(memwatch.handle_post(mon.mem, u.path, req)).encode()
             elif u.path == "/api/test/start": body = json.dumps(mon.start_multi(req) if "items" in req else mon.start_test(req)).encode()
             elif u.path == "/api/test/cancel": body = json.dumps(mon.cancel_test()).encode()

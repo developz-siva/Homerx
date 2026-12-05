@@ -55,3 +55,17 @@ class Score(unittest.TestCase):
         w.Monitor.note_yt(m, "10.0.0.5", "STATUS stalls=2 stalled_s=1.5 quality_changes=3 last_quality=hd720")
         self.assertEqual((m.yt["10.0.0.5"]["stalls"], m.yt["10.0.0.5"]["stalled_s"], m.yt["10.0.0.5"]["quality"]), (2, 1.5, "hd720"))
 if __name__ == "__main__": unittest.main()
+
+
+class MemoryEnable(unittest.TestCase):
+    def test_enable_needs_connection_then_starts_without_clients(self):
+        import tempfile
+        m = w.Monitor.__new__(w.Monitor); m.runner, m.mem, m.conn, m.settings_path, m.mem_dir = None, None, {"info": {"transport": "serial"}}, None, tempfile.mkdtemp()
+        m.tests = []; m.saved_form = lambda: {}
+        self.assertIn("Connect", m.enable_memory()["error"])
+        class R:
+            def run(self, cmd, timeout=0): return ""
+        m.runner = R(); r = m.enable_memory(30)
+        try: self.assertEqual(r, {"ok": True, "interval": 30}); self.assertIsNotNone(m.mem)
+        finally:
+            if m.mem: m.mem.stopped = True

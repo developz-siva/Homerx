@@ -106,3 +106,21 @@ After a multi-client run, the top of the result and of the PDF shows **TEST RESU
 3. File upload/download - the iperf3 run completes and reaches at least 80% of what was asked for.
 4. Calls (Teams / Zoom / voice) - throughput verdict GOOD, ping jitter <= 30 ms, loss <= 1%, round trip <= 2x the one-way limit.
 A step that has no matching client in the run shows N/A and does not affect the overall result. Turn on "ping during the test" so steps 2 and 4 can use latency, jitter and loss.
+
+## Memory collection (also when idle)
+Memory collection is now **on by default** ("Collect memory via: Same connection") for serial / telnet / SSH, and it does not need any client or traffic: it samples /proc/meminfo and the top processes every 60 s (every 5 s while a test runs). If you see "Memory collection is not running yet" on the /mem page, press **Start memory collection** there (it uses the device the dashboard is connected to), or choose it in the Connection card.
+
+## Running a mixed test with different clients (YouTube, Teams, game, download)
+Example: phone A watches YouTube, laptop B is on a Teams call, console C plays a game, laptop D downloads a file.
+1. Connect the dashboard to the AP (Connection card) and make sure each device is joined to the Wi-Fi under test. They appear in the client list.
+2. Start the dashboard with `--bind 0.0.0.0` if any device must open the `/yt` page; turn on **ping during the test**.
+3. In **Test clients** add one row per client and pick its Plan:
+   - Phone A: Video streaming, quality (e.g. 1080p), method **Observe**.
+   - Laptop B: Teams call (e.g. 1:1 video), method **Observe**.
+   - Console C: Game, method **Observe**.
+   - Laptop D: Throughput (iperf3), method **iperf3** - on D run the iperf agent/client command the card shows (or leave the file transfer to the iperf row).
+   - Any device you want connected but quiet: **Idle**.
+4. Press **Run all**. Observe rows count down; iperf rows start when their client runs the shown command.
+5. While the window runs, use the real apps: on phone A open `http://<PC-IP>:8080/yt` and press Start (or any YouTube video); on B join/hold a Teams, Meet or Skype call with video and audio; on C stay in a live game match; D downloads.
+6. When the countdown ends, read **Test result** (PASS/FAIL per step) and press **Download PDF report**.
+Tips: start all apps within the first few seconds so the traffic overlaps for the whole window; use the same duration, clients and apps for each firmware/AP you compare; use the Teams profile for Meet and Skype.
