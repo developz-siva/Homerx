@@ -79,3 +79,16 @@ class ClientSetup(unittest.TestCase):
         self.assertIn(b"def main", w.client_file("iperf_client.py", "x"))
     def test_page_lists_downloads(self):
         p = w.client_page("192.168.10.76:8080"); self.assertIn("/client/start-client.bat", p); self.assertIn("python iperf_client.py --dashboard http://192.168.10.76:8080", p)
+
+
+class Roster(unittest.TestCase):
+    def test_online_offline_counts(self):
+        ro = {}; mk = lambda m, a=True: {"mac": m, "host": "h" + m[-1], "ips": ["10.0.0." + m[-1]], "band": "5", "active": a}
+        r = w.roster_update(ro, [mk("aa:01"), mk("aa:02", False), mk("aa:03")], [], 100.0)
+        self.assertEqual((r["online"], r["active"], r["idle"], r["offline"], r["total"]), (3, 2, 1, 0, 3))
+        r = w.roster_update(ro, [mk("aa:01")], ["ghost"], 160.0)
+        self.assertEqual((r["online"], r["offline"], r["total"]), (1, 3, 4))
+        self.assertEqual([o["name"] for o in r["offline_list"]][:2], ["h2", "h3"]); self.assertEqual(r["offline_list"][0]["ago_s"], 60); self.assertTrue(r["offline_list"][-1]["never"])
+        r = w.roster_update(ro, [mk("aa:01"), mk("aa:02")], ["h3", "10.0.0.2"], 200.0)           # declared names already in the roster are not counted twice
+        self.assertEqual((r["online"], r["offline"]), (2, 1))
+        ro.clear(); self.assertEqual(w.roster_update(ro, [], [], 1.0)["total"], 0)

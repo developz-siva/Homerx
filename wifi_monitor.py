@@ -474,6 +474,7 @@ class Monitor:
         self.test, self.tests, self.iperf_from, self.allow_remote_tests, self.iperf_port = None, [], "host", False, 5201
         self.iperf_src, self.bind_client, self.iperf_bin = None, True, None      # iperf_src: -B for tests run from the dashboard; bind_client: put -B <client IP> in the client command
         self.iperf_server, self.iperf_token, self.iperf_server_ip, self.arm_timeout = None, None, None, 180
+        self.roster = {}                                               # mac -> last seen (online / offline card)
         self.mem = None                                         # memwatch.MemCollector when --mem-host is given      # server-PC mode: base URL of iperf_agent.py
         self.state = {"ts": 0, "radios": [], "clients": [], "summary": {}}
         self.lock = threading.Lock()
@@ -575,6 +576,7 @@ class Monitor:
             for a in c["apps"]: by_class[a["class"]] = round(by_class.get(a["class"], 0) + a["mbps"], 3)
         with self.lock:
             self.state = {"ts": now, "interval": self.interval, "radios": radios, "clients": clients, "lan": list(lan.values()), "not_associated": missing,
+                          "roster": roster_update(self.roster, clients, missing, now),
                           "summary": {"clients": len(clients), "active": sum(c["active"] for c in clients),
                                       "mbps_by_class": by_class}}
         for t in self.active():                                  # sample each tested client's link while its test runs (or is armed)
@@ -1072,7 +1074,7 @@ class Monitor:
             old = self.runner
             self.be, self.runner = be, runner
             self.rssi_hist, self.mix_hist, self.prev_surv, self.prev_flow, self.prev_sta, self.last_t, self.lan_seen, self.prev_bytes = {}, {}, {}, None, {}, None, {}, {}
-            self.state = {"ts": 0, "radios": [], "clients": [], "summary": {}}
+            self.state = {"ts": 0, "radios": [], "clients": [], "summary": {}}; self.roster = {}
             t = cfg.get("transport") or "ssh"
             where = {"serial": cfg.get("serial_port"), "ubus": cfg.get("http_url"), "local": "this computer", "sim": "demo data"}.get(t) or (cfg.get("host") or "on this machine")
             self.conn = {"state": "connected", "error": "", "info": {"transport": t, "backend": info["backend"], "ifaces": res["ifaces"]}, "label": f"{t} · {where}", "host": cfg.get("host") if t in ("ssh", "telnet") else None}
@@ -1266,6 +1268,7 @@ th{color:var(--mut);font-weight:500}.mut{color:var(--mut)}.tag{display:inline-bl
 <div id=mres></div><div id=pr style="margin-top:12px"></div></div>
 <div class=grid id=radios></div><div class=card style="margin-top:14px"><h2>Traffic by class (Mbps)</h2><div id=cls></div></div>
 <div class=card><h2>Insights &amp; recommendations</h2><div id=ins></div></div>
+<div class=card id=rost><h2>Clients online</h2><span class=mut>waiting for the first poll…</span></div>
 <div class=card><h2>Clients</h2><table id=t></table></div>
 <script>
 const FIELDS=['transport','backend','ifaces','serial_port','baud','host','port','user','password','shell_cmd','http_url','subnet','max_flows','mem_mode','mem_host','mem_port','mem_user','mem_password','mem_interval','mem_label','iperf_server','iperf_token'];
@@ -1299,6 +1302,11 @@ if(!s.ts)return;document.getElementById('ts').textContent='· '+new Date(s.ts*10
 document.getElementById('radios').innerHTML=s.radios.map(r=>{const u=r.util_pct;return `<div class=card><h2>${esc(r.iface)} · ${esc(r.band)} · ch ${esc(r.channel)}</h2>
 <div style="font-size:26px" class="${u>70?'hot':''}">${u==null?'n/a':u+'%'} <span class=mut style="font-size:13px">channel busy</span></div>
 <div class=bar><i style="width:${u||0}%"></i></div><div class=mut>AP tx ${r.tx_pct??'-'}% · rx ${r.rx_pct??'-'}% · other/interference ${r.other_pct??'-'}%</div></div>`}).join('');
+if(s.roster){const r=s.roster,ago=x=>x==null?'never seen':x<90?x+' s ago':x<5400?Math.round(x/60)+' min ago':Math.round(x/3600)+' h ago';
+document.getElementById('rost').innerHTML=`<h2>Clients online</h2><div style="font-size:24px"><b style="color:#12b76a">${r.online}</b> online <span class=mut style="font-size:16px">&middot;</span> <b style="color:${r.offline?'#d92d20':'inherit'}">${r.offline}</b> offline <span class=mut style="font-size:14px">(${r.total} total seen)</span></div>
+<div class=tiles>${T(r.online,'Online')}${T(r.active,'Online, passing traffic')}${T(r.idle,'Online, idle')}${T(r.offline,'Offline')}</div>`+
+(r.offline_list.length?`<div class=mut style="font-size:13px">Offline: ${r.offline_list.map(o=>esc(o.name)+' ('+ago(o.ago_s)+')').join(' &middot; ')} <button id=rclr style="font:inherit;font-size:12px;margin-left:6px">Forget offline</button></div>`:'');
+const b=document.getElementById('rclr');if(b)b.onclick=async()=>{await fetch('api/roster/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});tick()}}
 document.getElementById('cls').innerHTML=Object.entries(s.summary.mbps_by_class||{}).map(([k,v])=>`<span class=tag>${esc(k)}: ${v}</span>`).join('')||'<span class=mut>waiting for traffic deltas…</span>';
 document.getElementById('t').innerHTML='<tr><th>Client<th>Type<th>Band<th>RSSI<th>AP→STA PHY<th>STA→AP PHY<th>Up<th>Down<th>Retry%<th>Apps (WMM AC)</tr>'+
 s.clients.map(c=>`<tr class="${c.active?'':'mut'}"><td>${esc(c.host||c.mac)}<div class=mut style="font-size:12px">${esc((c.ips||[]).join(', ')||c.mac)}</div><td>${esc(c.type||'—')}<td>${esc(c.band)}<td>${esc(c.rssi)}<td>${esc(c.ap_tx_phy_mbps)}<td>${esc(c.sta_tx_phy_mbps)}<td>${c.up_mbps}<td>${c.down_mbps}<td>${esc(c.retry_pct??'-')}
@@ -1420,6 +1428,19 @@ async function tstat(){let s;try{s=await (await fetch('api/test/status')).json()
 const _t=tick;tick=async function(){await _t();try{const s=await (await fetch('api/state')).json();if(!s.ts)return;insights(s);fillClients(s);plan()}catch(e){}};
 boot();tick();setInterval(tick,3000);</script></body></html>"""
 
+def roster_update(roster, clients, missing, now):
+    """Remember every client seen on the AP; those not in the current station list are offline. Returns the counts for the dashboard card.
+    `missing` = clients declared with --client that are not associated (they count as offline too, unless already in the roster)."""
+    for c in clients:
+        roster[c["mac"]] = {"host": c.get("host") or "", "ips": list(c.get("ips") or []), "band": c.get("band"), "last": now}
+    live = {c["mac"] for c in clients}
+    off = [{"name": v["host"] or (v["ips"][0] if v["ips"] else k), "mac": k, "ips": v["ips"], "ago_s": int(now - v["last"]), "never": False} for k, v in roster.items() if k not in live]
+    known = {x for k, v in roster.items() for x in [k.lower(), v["host"].lower()] + [i.lower() for i in v["ips"]] if x}
+    off += [{"name": m, "mac": "", "ips": [], "ago_s": None, "never": True} for m in missing if str(m).lower() not in known]
+    off.sort(key=lambda x: (x["never"], x["ago_s"] or 0))
+    active = sum(1 for c in clients if c.get("active"))
+    return {"online": len(clients), "active": active, "idle": len(clients) - active, "offline": len(off), "total": len(clients) + len(off), "offline_list": off[:60]}
+
 def client_file(name, host):
     """iperf_client.py as is; the launchers with this dashboard's address filled in (the address the client used to reach us)."""
     d = os.path.dirname(os.path.abspath(__file__))
@@ -1524,6 +1545,7 @@ def serve(mon, bind, port):
             if u.path == "/api/connect": body = json.dumps(mon.connect(req)).encode()
             elif u.path == "/api/connect/test": body = json.dumps(mon.connect(req, test=True)).encode()
             elif u.path == "/api/disconnect": body = json.dumps(mon.disconnect()).encode()
+            elif u.path == "/api/roster/clear": mon.roster.clear(); body = b'{"ok": true}'
             elif u.path == "/api/mem/start": body = json.dumps(mon.enable_memory(req.get("interval"))).encode()
             elif u.path == "/api/mem/event": body = json.dumps(memwatch.handle_post(mon.mem, u.path, req)).encode()
             elif u.path == "/api/test/start": body = json.dumps(mon.start_multi(req) if "items" in req else mon.start_test(req)).encode()
