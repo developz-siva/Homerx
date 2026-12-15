@@ -133,3 +133,11 @@ In the dashboard's Test clients card press **Client setup** (or open `http://<da
 - Android: three Termux commands shown on the page (address already filled in).
 - iPhone/iPad: use Observe (no helper can run on iOS).
 The launcher already contains the dashboard address (the address the client used to open the page), so nothing is typed. If you run `iperf_client.py` by hand without `--dashboard`, it asks once for the dashboard PC's IP (port 8080 assumed) and remembers it. The iperf server IP is not needed on the client: the dashboard passes it along, whether it is the same PC or another one.
+
+## Reboot tests (power-cycle the AP with a smart switch)
+Open `http://127.0.0.1:8080/reboot` (link "Reboot tests" in the header). Connect the dashboard to the AP first, with clients online.
+1. **Power control** - pick how the AP is switched: Tapo smart plug (`py -m pip install tapo` once; plug IP + Tapo e-mail/password), an IP power switch or web hook (an Off URL and an On URL), any command/script, or Manual (you switch it by voice, e.g. Alexa). Press **Test the switch** to check it (this turns the AP ON, so it is safe).
+2. **Settings** - off time, "pass if all back within" (default 180 s), give-up timeout, cycles, internet check host, and which clients to track (default all online).
+3. **Start**. Homerx records the clients and pings each one (minimum traffic), cuts power, confirms the AP really went down, powers on, reconnects to the AP, and times: AP answering, radios up, each client associated, each client passing ping (3 replies in a row), internet reachable. It then checks traffic again. Clients that do not answer ping are judged on association only.
+4. Result per cycle: PASS if every tracked client is back within the limit with clean traffic. Download **PDF**, CSV or JSON. Files are also saved in `<log-dir>/reboot/` (or `reboot_logs/`).
+Notes: a switch that does nothing is reported as an invalid test (and power is always switched back on, even on Cancel). In Manual mode times are measured from when the AP went down. Switch passwords are never saved. Only this PC can start the test.
