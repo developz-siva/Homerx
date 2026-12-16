@@ -143,6 +143,10 @@ Open `http://127.0.0.1:8080/reboot` (link "Reboot tests" in the header). Connect
 Notes: a switch that does nothing is reported as an invalid test (and power is always switched back on, even on Cancel). In Manual mode times are measured from when the AP went down. Switch passwords are never saved. Only this PC can start the test.
 
 
+## Capture analysis
+
+Hidden by default - click **Capture analysis** in the dashboard header to open it, **Close** to hide it again.
+
 ## Test cases (scenario builder)
 
 Open **Test cases** from the dashboard header (`/cases`). A scenario is a list of steps you assemble yourself - the built-in ones (idle 30 min, 12 h soak, 65500-byte ping, guest network, MAC filter, DHCP pool, fixed IP, CSA) are only starting templates. Edit anything, then **Save scenario** under your own name.
