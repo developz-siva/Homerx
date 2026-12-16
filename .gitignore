@@ -5,3 +5,6 @@ __pycache__/
 connection.json
 logs/
 memlogs/
+
+cases_saved.json
+reboot_form.json
