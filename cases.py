@@ -90,8 +90,8 @@ FIELDS = {   # step kind -> editable fields: (key, label, type, default)
     "manual": [("text", "What the user must do on the AP / client", "text", "")],
     "wait": [("secs", "Seconds", "number", 60)],
     "command": [("cmd", "Command to run on the AP", "text", "")],
-    "watch": [("secs", "Seconds", "number", 300), ("interval", "Ping interval (s)", "number", 1), ("size", "Ping payload bytes (0 = normal)", "number", 0), ("loss", "Max loss %", "number", 1),
-              ("disc", "Max disconnects", "number", 0), ("gap", "Max ping gap s (0 = ignore)", "number", 0), ("chunk", "Report every s (0 = off)", "number", 0),
+    "watch": [("secs", "Seconds", "number", 300), ("interval", "Ping interval (s)", "number", 1), ("size", "Ping payload bytes (0 = normal)", "number", 0), ("loss", "Note loss above % (never fails)", "number", 1),
+              ("disc", "Max disconnects", "number", 0), ("gap", "Note ping gap above s (never fails; 0 = ignore)", "number", 0), ("chunk", "Report every s (0 = off)", "number", 0),
               ("cmd", "Command to run on the AP at start (optional)", "text", ""), ("notice", "Banner while watching (optional)", "text", ""),
               ("csa", "Check a channel change", "bool", False), ("radio", "Radio for the channel check (blank = any)", "text", ""), ("target", "Client", "client", "")],
     "expect": [("what", "Expect", "what", "online"), ("target", "Client", "client", ""), ("within", "Within s", "number", 120), ("hold", "Hold for s", "number", 0),
@@ -318,18 +318,19 @@ class CaseRun:
                     self._nap(max(0.0, iv - (self.clock() - tick)))
         finally: self.mon.fast_poll = False
         if self.cancel_ev.is_set(): return {"status": "CANCELLED"}
-        rows, fails = [], []
+        rows, fails, noted = [], [], []
         for t in tg:
             a = m[t["mac"]]; loss = round(100 * a["lost"] / a["sent"], 2) if a["sent"] else None
             rt = sorted(a["rtt"]); p95 = rt[int(0.95 * (len(rt) - 1))] if rt else None
             row = {"name": t["name"], "ip": t["ip"], "mac": t["mac"], "band": t["band"], "check": t["mode"], "sent": a["sent"], "loss_pct": loss, "p95_ms": round(p95, 1) if p95 is not None else None,
                    "max_gap_s": round(a["gap_s"], 1), "disconnects": a["disc"], "chunks": a["chunks"]}
-            why = []
+            why, notes = [], []                                   # a disconnect fails the test; ping loss / gaps are only noted
             if a["disc"] > int(s.get("disc") or 0): why.append(f"disconnected {a['disc']} time(s)")
-            if loss is not None and loss > float(s.get("loss") or 100): why.append(f"ping loss {loss}% (limit {s['loss']}%)")
-            if float(s.get("gap") or 0) and a["gap_s"] > float(s["gap"]): why.append(f"ping gap {round(a['gap_s'], 1)} s (limit {s['gap']} s)")
-            row["status"] = "FAIL" if why else "OK"; row["reasons"] = why; rows.append(row)
+            if loss is not None and loss > float(s.get("loss") or 0): notes.append(f"ping loss {loss}% (noted above {s['loss']}%)")
+            if float(s.get("gap") or 0) and a["gap_s"] > float(s["gap"]): notes.append(f"ping gap {round(a['gap_s'], 1)} s (noted above {s['gap']} s)")
+            row["status"] = "FAIL" if why else "NOTE" if notes else "OK"; row["reasons"] = why; row["notes"] = notes; rows.append(row)
             if why: fails.append(f"{t['name']}: " + "; ".join(why))
+            if notes: noted.append(f"{t['name']}: " + "; ".join(notes))
         extra = ""
         if s.get("csa"):
             ch1 = self._channels(); chg = {k: (ch0.get(k), ch1.get(k)) for k in ch1 if ch0.get(k) != ch1.get(k)}
@@ -337,7 +338,11 @@ class CaseRun:
             hit = {k: v for k, v in chg.items() if not want or k == want}
             extra = "channel changed: " + ", ".join(f"{k} {a}->{b}" for k, (a, b) in hit.items()) if hit else "no channel change seen"
             if not hit: fails.append("the radio did not change channel" + (f" ({want})" if want else ""))
-        return {"status": "FAIL" if fails else "PASS", "detail": "; ".join(fails) or ("all %d client(s) stayed connected, loss within limit" % len(tg) + ("; " + extra if extra else "")), "metrics": rows}
+        parts = list(fails)
+        if not fails: parts.append("all %d client(s) stayed connected" % len(tg))
+        if extra: parts.append(extra)
+        if noted: parts.append("noted (not a failure): " + " | ".join(noted))
+        return {"status": "FAIL" if fails else "PASS", "detail": "; ".join(parts), "metrics": rows}
 
 # ----------------------------------------------------------------------------------------------- export
 def to_csv(run):
@@ -383,6 +388,8 @@ def build_pdf(run):
                 p.text(92, y[0], report._a(r["name"])[:24], 8, "F1"); p.text(220, y[0], r["ip"] or "-", 8, "F1"); p.text(300, y[0], str(r["sent"]), 8, "F1")
                 p.text(340, y[0], "-" if r["loss_pct"] is None else str(r["loss_pct"]), 8, "F1"); p.text(385, y[0], "-" if r["p95_ms"] is None else str(r["p95_ms"]), 8, "F1")
                 p.text(430, y[0], f"{r['max_gap_s']} s", 8, "F1"); p.text(480, y[0], str(r["disconnects"]), 8, "F2", RED) if r["disconnects"] else p.text(480, y[0], "0", 8, "F1"); y[0] -= 10
+                for nt in r.get("notes") or []:
+                    for ln in report._wrap("Note: " + report._a(nt), 100): need(11); p = pg[0]; p.text(100, y[0], ln, 8, "F1", (181, 71, 8)); y[0] -= 10
         y[0] -= 6
     return pdf.build()
 
@@ -403,7 +410,7 @@ h1{font-size:18px;margin:0}main{padding:16px 18px;max-width:1100px;margin:0 auto
 label{display:inline-flex;flex-direction:column;font-size:12px;color:var(--mut);margin:0 12px 8px 0}input,select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);min-width:150px}
 button{font:inherit;padding:8px 18px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}button.p{background:var(--acc);color:#fff;border-color:var(--acc)}button:disabled{opacity:.5}
 table{border-collapse:collapse;width:100%}td,th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:13px;vertical-align:top}
-.chip{display:inline-block;padding:1px 9px;border-radius:10px;color:#fff;font-weight:600;font-size:12px;background:#667085}.PASS,.OK{background:#12b76a}.FAIL{background:#d92d20}.running{background:var(--acc)}
+.chip{display:inline-block;padding:1px 9px;border-radius:10px;color:#fff;font-weight:600;font-size:12px;background:#667085}.PASS,.OK{background:#12b76a}.NOTE{background:#f79009}.FAIL{background:#d92d20}.running{background:var(--acc)}
 .prompt{border:2px solid var(--acc);border-radius:10px;padding:12px;margin:8px 0;background:var(--bg)}.warn{color:#b54708}</style></head><body>
 <header><h1>@LOGO@Test cases</h1><a href="/">Wi-Fi monitor</a><a href="/reboot">Reboot tests</a><a href="/mem">Device memory</a><span class=mut id=ps></span></header><main>
 <div class=card><h2>1. Build the scenario</h2>
@@ -454,7 +461,7 @@ const s=j.status,act=s.state=='running'||s.state=='waiting';$('go').disabled=act
 $('live').style.display=s.state!='idle'?'':'none';$('res').style.display=(s.state=='done'||s.state=='cancelled')?'':'none';
 if(s.state!='idle'){$('vd').innerHTML=s.verdict?chip(s.verdict):(act?chip('running'):esc(s.state));$('pr').innerHTML=esc(s.title)+' &middot; '+esc(s.progress||'')+' &middot; elapsed '+Math.round(s.elapsed)+' s'+(s.error?' <b class=warn>'+esc(s.error)+'</b>':'');
 $('pbox').style.display=s.state=='waiting'?'':'none';$('ptxt').textContent=s.prompt||'';$('nt').style.display=act&&s.notice?'':'none';$('nt').textContent=s.notice||'';
-$('st').innerHTML='<tr><th>Step<th>Result<th>Detail</tr>'+s.steps.map(x=>`<tr><td>${esc(x.title)}<td>${x.status=='pending'?'<span class=mut>waiting</span>':x.status=='INFO'?'<span class=mut>done</span>':chip(x.status)}<td>${esc(x.detail)}${(x.metrics||[]).length?'<table>'+'<tr><th>Client<th>IP<th>Check<th>Sent<th>Loss %<th>p95 ms<th>Max gap<th>Disconnects</tr>'+x.metrics.map(r=>`<tr><td>${esc(r.name)}<td>${esc(r.ip||'-')}<td>${esc(r.check)}<td>${r.sent}<td>${r.loss_pct==null?'-':r.loss_pct}<td>${r.p95_ms==null?'-':r.p95_ms}<td>${r.max_gap_s} s<td>${r.disconnects}`).join('')+'</table>':''}</tr>`).join('')}
+$('st').innerHTML='<tr><th>Step<th>Result<th>Detail</tr>'+s.steps.map(x=>`<tr><td>${esc(x.title)}<td>${x.status=='pending'?'<span class=mut>waiting</span>':x.status=='INFO'?'<span class=mut>done</span>':chip(x.status)}<td>${esc(x.detail)}${(x.metrics||[]).length?'<table>'+'<tr><th>Client<th>IP<th>Check<th>Sent<th>Loss %<th>p95 ms<th>Max gap<th>Disconnects<th>Notes</tr>'+x.metrics.map(r=>`<tr><td>${esc(r.name)}<td>${esc(r.ip||'-')}<td>${esc(r.check)}<td>${r.sent}<td>${r.loss_pct==null?'-':r.loss_pct}<td>${r.p95_ms==null?'-':r.p95_ms}<td>${r.max_gap_s} s<td>${r.disconnects}<td>${esc((r.notes||[]).join('; '))}`).join('')+'</table>':''}</tr>`).join('')}
 if(s.state=='done')$('mt').innerHTML='<div style="font-size:18px">'+chip(s.verdict)+' '+esc(s.title)+'</div>';else if(s.state=='cancelled')$('mt').textContent='Stopped before the end.';
 $('ps').textContent=act?'running...':''}
 tick();setInterval(tick,2000);

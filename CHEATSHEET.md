@@ -149,7 +149,7 @@ Open **Test cases** from the dashboard header (`/cases`). A scenario is a list o
 
 Step types:
 - **Ask the user to do something** - the run pauses and shows the text; change the AP setting by hand, then click **Done** (also works from a phone on the same network).
-- **Watch clients** - pings every selected client at your interval/size and watches the AP's station list; fails on too many disconnects, too much loss or a ping gap. "Report every" keeps 5-minute chunks for long soaks. Optional command run on the AP at the start (for example `wl -i wl1 csa 1 5 149`) and an optional "check a channel change".
+- **Watch clients** - pings every selected client at your interval/size and watches the AP's station list; fails only on disconnects (more than you allow). Ping loss and ping gaps above your thresholds never fail the test - they are shown as notes (amber) in the result and the PDF. "Report every" keeps 5-minute chunks for long soaks. Optional command run on the AP at the start (for example `wl -i wl1 csa 1 5 149`) and an optional "check a channel change".
 - **Check a condition** - client online / off the AP and silent / answers ping / does not answer ping (guest isolation) / all addresses inside a pool / exact address. Waits up to "Within s", must hold for "Hold for s".
 - **Run a command on the AP** and **Wait**.
 

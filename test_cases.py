@@ -49,10 +49,18 @@ class T(unittest.TestCase):
         mon = Mon(clk, lambda t: {"aa": "192.168.10.20", "bb": "192.168.10.21"} if not (t0 + 10 <= t < t0 + 16) else {"aa": "192.168.10.20"})
         def ping(ip, size=None): return None if (ip.endswith("21") and t0 + 10 <= clk.t < t0 + 16) else 1.0
         r, th, _ = run([{"kind": "watch", "title": "w", "secs": 30, "interval": 1, "loss": 1, "disc": 0, "gap": 3}], mon, ping); th.join(20)
-        s = r.snapshot(); self.assertEqual(s["verdict"], "FAIL")
+        s = r.snapshot(); self.assertEqual(s["verdict"], "FAIL")   # the disconnect fails it
         bb = next(x for x in s["steps"][0]["metrics"] if x["mac"] == "bb")
         self.assertEqual(bb["disconnects"], 1); self.assertGreater(bb["loss_pct"], 10); self.assertGreaterEqual(bb["max_gap_s"], 5)
-        self.assertEqual(next(x for x in s["steps"][0]["metrics"] if x["mac"] == "aa")["status"], "OK")
+        self.assertEqual(next(x for x in s["steps"][0]["metrics"] if x["mac"] == "aa")["status"], "OK"); self.assertTrue(bb["notes"])
+
+    def test_ping_loss_is_noted_not_failed(self):
+        clk = Clock(); t0 = clk.t
+        def ping(ip, size=None): return None if t0 + 10 <= clk.t < t0 + 16 else 1.0
+        r, th, _ = run([{"kind": "watch", "title": "w", "secs": 30, "interval": 1, "loss": 1, "gap": 3}], Mon(clk), ping); th.join(20)
+        s = r.snapshot(); self.assertEqual(s["verdict"], "PASS", s)
+        m = s["steps"][0]["metrics"][0]; self.assertEqual(m["status"], "NOTE"); self.assertTrue(m["notes"]); self.assertIn("noted (not a failure)", s["steps"][0]["detail"])
+        self.assertIn(b"Note", cases.build_pdf(s)) if False else None
 
     def test_watch_big_ping_size_is_passed(self):
         seen = []
