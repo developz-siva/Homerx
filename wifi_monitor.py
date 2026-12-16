@@ -1335,7 +1335,7 @@ th{color:var(--mut);font-weight:500}.mut{color:var(--mut)}.tag{display:inline-bl
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.tile{border:1px solid var(--line);border-radius:8px;padding:10px}
 .tile b{display:block;font-size:20px}.tile span{color:var(--mut);font-size:12px}
 .v{display:inline-block;padding:3px 10px;border-radius:12px;font-weight:600;color:#fff}.v.good{background:#12b76a}.v.marginal{background:#f79009}.v.poor{background:#d92d20}.v.unknown{background:#667085}</style></head><body>
-<h1><svg style="vertical-align:-8px;margin-right:8px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30"><defs><linearGradient id="hgl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a6fdb"/><stop offset="1" stop-color="#1a2f5e"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#hgl)"/><path d="M10 31 32 12 54 31" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 28.5V50a3 3 0 0 0 3 3h26a3 3 0 0 0 3-3V28.5" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><circle cx="32" cy="47.2" r="2.6" fill="#7fe3c4"/><path d="M27.17 42.65A6.5 6.5 0 0 1 36.83 42.65" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="1"/><path d="M23.08 38.97A12 12 0 0 1 40.92 38.97" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="0.85"/><path d="M18.99 35.29A17.5 17.5 0 0 1 45.01 35.29" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="0.65"/></svg>Homerx <span class=mut style="font-size:14px;font-weight:400">Wi-Fi Monitor</span> <span class=mut id=ts></span> <a href="/mem" style="font-size:13px;font-weight:400;margin-left:12px">Device memory &rarr;</a> <a href="/reboot" style="font-size:13px;font-weight:400;margin-left:12px">Reboot tests &rarr;</a> <a href="/cases" style="font-size:13px;font-weight:400;margin-left:12px">Test cases &rarr;</a> <a href="#cap" id=capl style="font-size:13px;font-weight:400;margin-left:12px">Capture analysis</a> <span id=cs class=tag style="cursor:pointer;font-weight:400;margin-left:12px" onclick=toggleConn()>connection</span></h1>
+<h1><svg style="vertical-align:-8px;margin-right:8px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30"><defs><linearGradient id="hgl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a6fdb"/><stop offset="1" stop-color="#1a2f5e"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#hgl)"/><path d="M10 31 32 12 54 31" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 28.5V50a3 3 0 0 0 3 3h26a3 3 0 0 0 3-3V28.5" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><circle cx="32" cy="47.2" r="2.6" fill="#7fe3c4"/><path d="M27.17 42.65A6.5 6.5 0 0 1 36.83 42.65" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="1"/><path d="M23.08 38.97A12 12 0 0 1 40.92 38.97" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="0.85"/><path d="M18.99 35.29A17.5 17.5 0 0 1 45.01 35.29" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="0.65"/></svg>Homerx <span class=mut style="font-size:14px;font-weight:400">Wi-Fi Monitor</span> <span class=mut id=ts></span> <a href="/mem" style="font-size:13px;font-weight:400;margin-left:12px">Device memory &rarr;</a> <a href="/reboot" style="font-size:13px;font-weight:400;margin-left:12px">Reboot tests &rarr;</a> <a href="/cases" style="font-size:13px;font-weight:400;margin-left:12px">Test cases &rarr;</a> <a href="#cap" id=capl style="font-size:13px;font-weight:400;margin-left:12px">Capture analysis</a> <span id=cs class=tag style="cursor:pointer;font-weight:400;margin-left:12px" onclick=toggleConn()>connection</span> <span id=ver class=mut style="font-size:11px;font-weight:400" title="version of this copy of Homerx"></span></h1>
 <div class=card id=conn style="display:none"><h2>Connection - how to collect logs from the device</h2>
 <div class=ctl>
 <label>Collect via<select id=f_transport><option value=serial>Serial console</option><option value=telnet>Telnet</option><option value=ssh>SSH</option><option value=ubus>Web API (ubus)</option><option value=local>This computer (no AP access)</option><option value=sim>Demo data</option></select></label>
@@ -1459,6 +1459,7 @@ h+='<h3 style="margin:14px 0 6px">Findings</h3>'+r.insights.map(i=>row('',i)).jo
 if(r.aps.length){h+='<h3 style="margin:14px 0 6px">Access points (from beacons)</h3><table><tr><th>SSID<th>BSSID<th>Band / ch<th>Generation<th>WMM / EDCA (AIFSN, CWmin-CWmax)<th>MLO</tr>'+r.aps.map(a=>`<tr><td>${esc(a.ssid||'(hidden)')}<td>${esc(a.bssid)}<td>${esc(a.band||'?')} ${esc(a.channel??'')}<td>${esc(a.generation)}<td>${a.wmm?(a.edca?['VO','VI','BE','BK'].filter(k=>a.edca[k]).map(k=>k+' '+a.edca[k].aifsn+', '+a.edca[k].cwmin+'-'+a.edca[k].cwmax).join(' · '):'on'):'<span class=hot>off</span>'}<td>${a.mlo?'MLD '+esc(a.mlo.mld_mac||'')+(a.mlo.links>1?' · '+a.mlo.links+' links':'')+(a.mlo.emlsr?' · EMLSR':'')+(a.mlo.ttlm?' · TTLM '+esc(a.mlo.ttlm):''):'–'}</tr>`).join('')+'</table>'}
 if(r.clients.length){h+='<h3 style="margin:14px 0 6px">Clients</h3><div style="overflow:auto"><table><tr><th>Client<th>Frames ↓/↑<th>Mbps ↓/↑<th>Retries<th>RSSI<th>Airtime (est.)<th>WMM queues used<th>Main PHY rate<th>Wi-Fi 7</tr>'+r.clients.map(c=>`<tr><td>${esc(c.mac)}${c.generation?'<div class=mut>'+esc(c.generation)+'</div>':''}<td>${c.frames_dn} / ${c.frames_up}<td>${c.mbps_dn} / ${c.mbps_up}<td>${c.retry_pct}%<td>${c.rssi_avg??'–'}<td>${c.airtime_est_pct}%<td>${qbar(c.ac)}<td>${c.phy.length?esc(c.phy[0].rate):'–'}<td>${c.mlo&&c.mlo.mld_mac?'MLO'+(c.mlo.emlsr?' EMLSR':'')+(c.mlo.max_links?' ≤'+c.mlo.max_links+' links':''):'–'}</tr>`).join('')+'</table></div>'}
 $('capres').innerHTML=h}
+fetch('api/version').then(r=>r.json()).then(j=>{if(j.version)$('ver').textContent='v '+j.version}).catch(()=>{});
 function capToggle(show){const c=$('cap');const on=show===undefined?c.style.display==='none':show;c.style.display=on?'':'none';if(on)c.scrollIntoView({behavior:'smooth',block:'start'})}
 $('capl').onclick=e=>{e.preventDefault();capToggle()};$('capx').onclick=()=>capToggle(false);
 async function capPoll(){let s;try{s=await (await fetch('api/capture/status')).json()}catch(e){return}
@@ -1609,6 +1610,7 @@ def serve(mon, bind, port):
                     self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
             elif u.path in ("/reboot", "/reboot/"): body, ct = reboot.page().encode(), "text/html; charset=utf-8"
             elif u.path in ("/cases", "/cases/"): body, ct = cases.page().encode(), "text/html; charset=utf-8"
+            elif u.path == "/api/version": body, ct = json.dumps({"version": app_version(), "file": os.path.abspath(__file__)}).encode(), "application/json"
             elif u.path == "/api/cases": body, ct = json.dumps(mon.cases_state()).encode(), "application/json"
             elif u.path in ("/api/cases/export.json", "/api/cases/export.csv", "/api/cases/report.pdf"):
                 run = mon.case.snapshot() if mon.case else None
@@ -1702,6 +1704,20 @@ def serve(mon, bind, port):
         def log_message(self, *a): pass
     ThreadingHTTPServer((bind, port), H).serve_forever()
 
+def app_version():
+    """Short git commit of this copy of Homerx (read from .git, no git command needed), so you can tell which version is running."""
+    try:
+        d = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".git")
+        head = open(os.path.join(d, "HEAD")).read().strip()
+        if head.startswith("ref:"):
+            ref = head.split(None, 1)[1]; p = os.path.join(d, *ref.split("/"))
+            if os.path.exists(p): return open(p).read().strip()[:7]
+            for ln in open(os.path.join(d, "packed-refs")):
+                if ln.strip().endswith(ref): return ln.split()[0][:7]
+            return ""
+        return head[:7]
+    except OSError: return ""
+
 # ----------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1787,6 +1803,7 @@ def main():
                 if a.console and mon.state.get("ts"): print_table(mon.state); print_insights(mon.state)
             except Exception as e: sys.stderr.write(f"[error] {e}\n")
     threading.Thread(target=bg, daemon=True).start()
+    print(f"Homerx version {app_version() or 'unknown'}  ({os.path.dirname(os.path.abspath(__file__))})")
     print(f"Dashboard: http://{'127.0.0.1' if a.bind in ('0.0.0.0', '::') else a.bind}:{a.port}/   (Ctrl-C to stop)")
     if a.bind in ("0.0.0.0", "::"):
         try:
