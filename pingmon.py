@@ -17,9 +17,10 @@ def parse_ping(out):
                 except ValueError: return None
     return None
 
-def ping_once(host, timeout_ms=1000):
-    """One echo request. Returns RTT in ms, or None for no reply / error."""
+def ping_once(host, timeout_ms=1000, size=None):
+    """One echo request (optionally with a payload of `size` bytes). Returns RTT in ms, or None for no reply / error."""
     argv = ["ping", "-n", "1", "-w", str(timeout_ms), host] if WIN else (["ping", "-c", "1", "-W", str(timeout_ms if os.uname().sysname == "Darwin" else max(1, timeout_ms // 1000)), host])
+    if size: argv[1:1] = ["-l" if WIN else "-s", str(int(size))]
     try:
         r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout_ms / 1000 + 3, creationflags=0x08000000 if WIN else 0)
     except (OSError, subprocess.SubprocessError): return None

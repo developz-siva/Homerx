@@ -16,7 +16,7 @@ Traffic per client + app/QoS class comes from conntrack byte counters (needs nf_
 import argparse, csv, json, os, random, re, shlex, socket, subprocess, sys, threading, time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import capture, discovery, memwatch, pingmon, planner, reboot, report, scorecard, speedtools
+import capture, cases, discovery, memwatch, pingmon, planner, reboot, report, scorecard, speedtools
 from transport import Runner, SerialRunner, SshPasswordRunner, TelnetRunner, ssh_shell_runner, UbusHttpRunner
 import urllib.parse
 from html import escape as html_escape
@@ -475,7 +475,7 @@ class Monitor:
         self.iperf_src, self.bind_client, self.iperf_bin = None, True, None      # iperf_src: -B for tests run from the dashboard; bind_client: put -B <client IP> in the client command
         self.iperf_server, self.iperf_token, self.iperf_server_ip, self.arm_timeout = None, None, None, 180
         self.roster = {}                                               # mac -> last seen (online / offline card)
-        self.fast_poll, self.last_cfg, self.reboot = False, None, None
+        self.fast_poll, self.last_cfg, self.reboot, self.case = False, None, None, None
         self.mem = None                                         # memwatch.MemCollector when --mem-host is given      # server-PC mode: base URL of iperf_agent.py
         self.state = {"ts": 0, "radios": [], "clients": [], "summary": {}}
         self.lock = threading.Lock()
@@ -1098,6 +1098,64 @@ class Monitor:
         if self.reboot and self.reboot.status["state"] == "running": self.reboot.cancel()
         return {"ok": True}
 
+    # ---- test cases ----------------------------------------------------------------------------------
+    def _saved_path(self): return os.path.join(os.path.dirname(os.path.abspath(self.settings_path)), "cases_saved.json") if self.settings_path else None
+
+    def _saved(self):
+        try:
+            with open(self._saved_path()) as f: d = json.load(f)
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError, TypeError): return {}
+
+    def cases_state(self):
+        st = self.state or {}
+        tpl = []
+        for t in cases.templates():
+            d = {x["key"]: x["default"] for x in t["params"]}
+            tpl.append({**t, "steps": cases.build(t["id"], d)})
+        return {"status": self.case.snapshot() if self.case else {"state": "idle"}, "connected": self.runner is not None, "templates": tpl, "fields": cases.FIELDS, "whats": cases.WHATS,
+                "saved": self._saved(),
+                "clients": [{"mac": c["mac"], "host": c.get("host"), "ip": reboot.first_ip(c), "band": c.get("band")} for c in st.get("clients", [])]}
+
+    def save_scenario(self, req):
+        name = str(req.get("name") or "").strip()[:60]
+        if not name: return {"error": "Give the scenario a name."}
+        try: steps = cases.sanitize(req.get("steps"))
+        except ValueError as e: return {"error": str(e)}
+        fp = self._saved_path()
+        if not fp: return {"error": "No settings folder to save into."}
+        d = self._saved(); d[name] = {"steps": steps, "about": str(req.get("about") or "")[:300]}
+        try:
+            os.makedirs(os.path.dirname(fp), exist_ok=True)
+            with open(fp, "w") as f: json.dump(d, f, indent=1)
+        except OSError as e: return {"error": f"could not save: {e}"}
+        return {"ok": True}
+
+    def delete_scenario(self, req):
+        d = self._saved(); d.pop(str(req.get("name") or ""), None); fp = self._saved_path()
+        try:
+            with open(fp, "w") as f: json.dump(d, f, indent=1)
+        except (OSError, TypeError): return {"error": "could not save"}
+        return {"ok": True}
+
+    def start_case(self, req):
+        if self.be is None: return {"error": "Connect to the AP first (Wi-Fi monitor, Connection card)."}
+        if not pingmon.have_ping(): return {"error": "This PC has no 'ping' command, which the test cases need."}
+        if self.case and self.case.status["state"] in ("running", "waiting"): return {"error": "A test case is already running."}
+        if self.active(): return {"error": "A client test is running - wait for it to finish."}
+        try: cr = cases.CaseRun(self, req.get("steps"), str(req.get("title") or "Scenario")[:80], pingmon.ping_once, about=str(req.get("about") or "")[:300],
+                                 save_dir=os.path.join(self.log_dir or "reboot_logs", "cases") if self.log_dir else "reboot_logs")
+        except ValueError as e: return {"error": str(e)}
+        self.case = cr; cr.start(); return {"ok": True}
+
+    def cancel_case(self):
+        if self.case and self.case.status["state"] in ("running", "waiting"): self.case.cancel()
+        return {"ok": True}
+
+    def confirm_case(self):
+        if self.case and self.case.status["state"] == "waiting": self.case.confirm()
+        return {"ok": True}
+
     def test_power(self, spec):
         try: reboot.make_controller(spec).on()
         except reboot.PowerError as e: return {"error": str(e)}
@@ -1277,7 +1335,7 @@ th{color:var(--mut);font-weight:500}.mut{color:var(--mut)}.tag{display:inline-bl
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.tile{border:1px solid var(--line);border-radius:8px;padding:10px}
 .tile b{display:block;font-size:20px}.tile span{color:var(--mut);font-size:12px}
 .v{display:inline-block;padding:3px 10px;border-radius:12px;font-weight:600;color:#fff}.v.good{background:#12b76a}.v.marginal{background:#f79009}.v.poor{background:#d92d20}.v.unknown{background:#667085}</style></head><body>
-<h1><svg style="vertical-align:-8px;margin-right:8px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30"><defs><linearGradient id="hgl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a6fdb"/><stop offset="1" stop-color="#1a2f5e"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#hgl)"/><path d="M10 31 32 12 54 31" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 28.5V50a3 3 0 0 0 3 3h26a3 3 0 0 0 3-3V28.5" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><circle cx="32" cy="47.2" r="2.6" fill="#7fe3c4"/><path d="M27.17 42.65A6.5 6.5 0 0 1 36.83 42.65" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="1"/><path d="M23.08 38.97A12 12 0 0 1 40.92 38.97" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="0.85"/><path d="M18.99 35.29A17.5 17.5 0 0 1 45.01 35.29" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="0.65"/></svg>Homerx <span class=mut style="font-size:14px;font-weight:400">Wi-Fi Monitor</span> <span class=mut id=ts></span> <a href="/mem" style="font-size:13px;font-weight:400;margin-left:12px">Device memory &rarr;</a> <a href="/reboot" style="font-size:13px;font-weight:400;margin-left:12px">Reboot tests &rarr;</a> <span id=cs class=tag style="cursor:pointer;font-weight:400;margin-left:12px" onclick=toggleConn()>connection</span></h1>
+<h1><svg style="vertical-align:-8px;margin-right:8px" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30"><defs><linearGradient id="hgl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a6fdb"/><stop offset="1" stop-color="#1a2f5e"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#hgl)"/><path d="M10 31 32 12 54 31" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 28.5V50a3 3 0 0 0 3 3h26a3 3 0 0 0 3-3V28.5" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><circle cx="32" cy="47.2" r="2.6" fill="#7fe3c4"/><path d="M27.17 42.65A6.5 6.5 0 0 1 36.83 42.65" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="1"/><path d="M23.08 38.97A12 12 0 0 1 40.92 38.97" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="0.85"/><path d="M18.99 35.29A17.5 17.5 0 0 1 45.01 35.29" fill="none" stroke="#7fe3c4" stroke-width="3.2" stroke-linecap="round" opacity="0.65"/></svg>Homerx <span class=mut style="font-size:14px;font-weight:400">Wi-Fi Monitor</span> <span class=mut id=ts></span> <a href="/mem" style="font-size:13px;font-weight:400;margin-left:12px">Device memory &rarr;</a> <a href="/reboot" style="font-size:13px;font-weight:400;margin-left:12px">Reboot tests &rarr;</a> <a href="/cases" style="font-size:13px;font-weight:400;margin-left:12px">Test cases &rarr;</a> <span id=cs class=tag style="cursor:pointer;font-weight:400;margin-left:12px" onclick=toggleConn()>connection</span></h1>
 <div class=card id=conn style="display:none"><h2>Connection - how to collect logs from the device</h2>
 <div class=ctl>
 <label>Collect via<select id=f_transport><option value=serial>Serial console</option><option value=telnet>Telnet</option><option value=ssh>SSH</option><option value=ubus>Web API (ubus)</option><option value=local>This computer (no AP access)</option><option value=sim>Demo data</option></select></label>
@@ -1548,6 +1606,15 @@ def serve(mon, bind, port):
                     self.send_response(200); self.send_header("Content-Type", "application/octet-stream"); self.send_header("Content-Disposition", f'attachment; filename="{u.path[8:]}"')
                     self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
             elif u.path in ("/reboot", "/reboot/"): body, ct = reboot.page().encode(), "text/html; charset=utf-8"
+            elif u.path in ("/cases", "/cases/"): body, ct = cases.page().encode(), "text/html; charset=utf-8"
+            elif u.path == "/api/cases": body, ct = json.dumps(mon.cases_state()).encode(), "application/json"
+            elif u.path in ("/api/cases/export.json", "/api/cases/export.csv", "/api/cases/report.pdf"):
+                run = mon.case.snapshot() if mon.case else None
+                if not run or run.get("state") not in ("done", "cancelled"): self.send_error(404, "no test case has finished yet"); return
+                kind = u.path.rsplit(".", 1)[1]; ct = {"json": "application/json", "csv": "text/csv", "pdf": "application/pdf"}[kind]; stamp = time.strftime("%Y%m%d_%H%M%S")
+                body = {"json": lambda: json.dumps(run, indent=1).encode(), "csv": lambda: cases.to_csv(run), "pdf": lambda: cases.build_pdf(run)}[kind]()
+                self.send_response(200); self.send_header("Content-Type", ct); self.send_header("Content-Disposition", f'attachment; filename="case_{run["case"]}_{stamp}.{kind}"')
+                self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
             elif u.path == "/api/reboot": body, ct = json.dumps(mon.reboot_state()).encode(), "application/json"
             elif u.path in ("/api/reboot/export.json", "/api/reboot/export.csv", "/api/reboot/report.pdf"):
                 run = mon.reboot.snapshot() if mon.reboot else None
@@ -1605,7 +1672,7 @@ def serve(mon, bind, port):
                 body = json.dumps(mon.start_capture(tmp, name) if left == 0 else {"error": "Upload was interrupted."}).encode()
                 if left: os.remove(tmp)
                 self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
-            if u.path.startswith(("/api/connect", "/api/reboot")) or u.path == "/api/disconnect":   # device / switch passwords, power control, commands: this machine only, never remote
+            if u.path.startswith(("/api/connect", "/api/reboot")) or u.path in ("/api/disconnect", "/api/cases/start", "/api/cases/cancel", "/api/cases/save", "/api/cases/delete"):   # device / switch passwords, power control, commands: this machine only, never remote
                 if self.client_address[0] not in ("127.0.0.1", "::1"): self.send_error(403, "the connection can only be changed from this machine"); return
             elif self.client_address[0] not in ("127.0.0.1", "::1") and not mon.allow_remote_tests: self.send_error(403, "tests can only be started from this machine (see --allow-remote-tests)"); return
             if "application/json" not in (self.headers.get("Content-Type") or ""): self.send_error(415); return   # forces a CORS preflight for cross-site pages
@@ -1614,6 +1681,11 @@ def serve(mon, bind, port):
             if u.path == "/api/connect": body = json.dumps(mon.connect(req)).encode()
             elif u.path == "/api/connect/test": body = json.dumps(mon.connect(req, test=True)).encode()
             elif u.path == "/api/disconnect": body = json.dumps(mon.disconnect()).encode()
+            elif u.path == "/api/cases/start": body = json.dumps(mon.start_case(req)).encode()
+            elif u.path == "/api/cases/save": body = json.dumps(mon.save_scenario(req)).encode()
+            elif u.path == "/api/cases/delete": body = json.dumps(mon.delete_scenario(req)).encode()
+            elif u.path == "/api/cases/cancel": body = json.dumps(mon.cancel_case()).encode()
+            elif u.path == "/api/cases/confirm": body = json.dumps(mon.confirm_case()).encode()
             elif u.path == "/api/reboot/start": body = json.dumps(mon.start_reboot(req)).encode()
             elif u.path == "/api/reboot/cancel": body = json.dumps(mon.cancel_reboot()).encode()
             elif u.path == "/api/reboot/test-power": body = json.dumps(mon.test_power(req.get("power") or {})).encode()

@@ -141,3 +141,16 @@ Open `http://127.0.0.1:8080/reboot` (link "Reboot tests" in the header). Connect
 3. **Start**. Homerx records the clients and pings each one (minimum traffic), cuts power, confirms the AP really went down, powers on, reconnects to the AP, and times: AP answering, radios up, each client associated, each client passing ping (3 replies in a row), internet reachable. It then checks traffic again. Clients that do not answer ping are judged on association only.
 4. Result per cycle: PASS if every tracked client is back within the limit with clean traffic. Download **PDF**, CSV or JSON. Files are also saved in `<log-dir>/reboot/` (or `reboot_logs/`).
 Notes: a switch that does nothing is reported as an invalid test (and power is always switched back on, even on Cancel). In Manual mode times are measured from when the AP went down. Switch passwords are never saved. Only this PC can start the test.
+
+
+## Test cases (scenario builder)
+
+Open **Test cases** from the dashboard header (`/cases`). A scenario is a list of steps you assemble yourself - the built-in ones (idle 30 min, 12 h soak, 65500-byte ping, guest network, MAC filter, DHCP pool, fixed IP, CSA) are only starting templates. Edit anything, then **Save scenario** under your own name.
+
+Step types:
+- **Ask the user to do something** - the run pauses and shows the text; change the AP setting by hand, then click **Done** (also works from a phone on the same network).
+- **Watch clients** - pings every selected client at your interval/size and watches the AP's station list; fails on too many disconnects, too much loss or a ping gap. "Report every" keeps 5-minute chunks for long soaks. Optional command run on the AP at the start (for example `wl -i wl1 csa 1 5 149`) and an optional "check a channel change".
+- **Check a condition** - client online / off the AP and silent / answers ping / does not answer ping (guest isolation) / all addresses inside a pool / exact address. Waits up to "Within s", must hold for "Hold for s".
+- **Run a command on the AP** and **Wait**.
+
+Every run ends in PASS or FAIL with the reason per step, and exports to PDF, CSV and JSON. Start, Stop and Save only work on the dashboard PC.
