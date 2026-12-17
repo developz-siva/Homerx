@@ -69,6 +69,7 @@ def build_argv(job, iperf_bin="iperf3", bind="auto"):
     if mode.startswith("udp"): argv += ["-u", "-b", f"{float(job['rate']):g}M"]
     elif job.get("tcp_rate"): argv += ["-b", f"{float(job['tcp_rate']):g}M"]       # TCP at the requirement's rate, not flat out
     if mode.endswith("down"): argv.append("-R")
+    if job.get("dscp") is not None: argv += ["-S", "0x%02x" % ((int(job["dscp"]) & 63) << 2)]
     src = job.get("bind") if bind == "auto" else bind               # -B: the Wi-Fi address, so the test leaves by the right network
     if src: ipaddress.ip_address(src); argv += ["-B", src]
     return argv

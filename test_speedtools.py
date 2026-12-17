@@ -76,3 +76,21 @@ class Validation(unittest.TestCase):
         self.assertIn("error", mon.start_test({"mac": "nope", "traffic": "iperf3"}))      # unknown client
         self.assertIn("error", mon.start_test({"mac": "x", "traffic": "iperf3", "secs": "abc"}))
 if __name__ == "__main__": unittest.main()
+
+
+class DscpTests(unittest.TestCase):
+    def test_parse_and_tos(self):
+        import speedtools as s
+        self.assertEqual((s.parse_dscp("EF"), s.parse_dscp("af41"), s.parse_dscp("0"), s.parse_dscp(""), s.parse_dscp(None)), (46, 34, 0, None, None))
+        self.assertEqual((s.tos_arg(46), s.tos_arg(34), s.tos_arg(8), s.tos_arg(0)), ("0xb8", "0x88", "0x20", "0x00"))
+        for bad in ("64", "-1", "bogus"):
+            with self.assertRaises(ValueError): s.parse_dscp(bad)
+
+    def test_commands_carry_the_marking(self):
+        import speedtools as s, iperf_client as ic
+        self.assertIn("-S 0xb8", s.client_cmd("10.0.0.2", 5201, "udp_up", 10, 1, 0.1, None, None, 46))
+        self.assertNotIn("-S", s.client_cmd("10.0.0.2", 5201, "udp_up", 10, 1, 0.1))
+        self.assertEqual(s.iperf3_argv("10.0.0.5", "udp_down", 10, 1, 5, dscp=34)[-2:], ["-S", "0x88"])
+        job = {"server_ip": "10.0.0.2", "port": 5201, "secs": 5, "streams": 1, "mode": "udp_up", "rate": 0.1, "dscp": 46}
+        a = ic.build_argv(job, "iperf3", None); self.assertEqual(a[a.index("-S") + 1], "0xb8")
+        job.pop("dscp"); self.assertNotIn("-S", ic.build_argv(job, "iperf3", None))

@@ -59,7 +59,23 @@ def find_iperf3(explicit=None):
         elif d and os.path.isfile(d) and _runs(d): return d
     return None
 
-def iperf3_argv(ip, mode, secs, streams, rate_mbps, port=5201, bind=None, tcp_rate=None):
+DSCP_NAMES = {"BE": 0, "DEFAULT": 0, "BK": 8, "CS1": 8, "AF21": 18, "AF31": 26, "AF41": 34, "CS5": 40, "VI": 34, "EF": 46, "VO": 46}
+
+def parse_dscp(v):
+    """DSCP code point 0-63 from a number or a name (EF, AF41, CS1, VO, VI, BE, BK); None when not set."""
+    if v is None or str(v).strip() == "" or str(v).strip().lower() in ("none", "default", "-"): return None
+    t = str(v).strip().upper()
+    if t in DSCP_NAMES: return DSCP_NAMES[t]
+    try: n = int(float(t))
+    except ValueError: raise ValueError(f"unknown DSCP value '{v}' (use 0-63 or a name such as EF, AF41, CS1)")
+    if not 0 <= n <= 63: raise ValueError("DSCP must be between 0 and 63")
+    return n
+
+def tos_arg(dscp):
+    """iperf3 -S value: DSCP occupies the upper six bits of the IP TOS byte."""
+    return f"0x{(int(dscp) << 2) & 0xff:02x}"
+
+def iperf3_argv(ip, mode, secs, streams, rate_mbps, port=5201, bind=None, tcp_rate=None, dscp=None):
     ipaddress.ip_address(ip)                                   # never pass anything but a literal IP to the command line
     if mode not in MODES: raise ValueError(f"unknown iperf3 mode {mode}")
     argv = ["iperf3", "-c", ip, "-p", str(int(port)), "-t", str(int(secs)), "-P", str(int(streams)), "-J"]
@@ -67,6 +83,7 @@ def iperf3_argv(ip, mode, secs, streams, rate_mbps, port=5201, bind=None, tcp_ra
     if mode.startswith("udp"): argv += ["-u", "-b", f"{float(rate_mbps):g}M"]
     elif tcp_rate: argv += ["-b", f"{float(tcp_rate):g}M"]                  # TCP at a target rate instead of flat out
     if mode.endswith("up"): argv.append("-R")
+    if dscp is not None: argv += ["-S", tos_arg(dscp)]
     if bind: ipaddress.ip_address(bind); argv += ["-B", bind]       # source address: pins the route when this machine has several networks
     return argv
 
@@ -94,7 +111,7 @@ def parse_iperf3(text, mode):
         res.update(mbps=round((rcv.get("bits_per_second") or snd.get("bits_per_second", 0)) / 1e6, 2), retransmits=snd.get("retransmits"))
     return res
 
-def client_cmd(server_ip, port, mode, secs, streams, rate_mbps, bind=None, tcp_rate=None):
+def client_cmd(server_ip, port, mode, secs, streams, rate_mbps, bind=None, tcp_rate=None, dscp=None):
     """The command the Wi-Fi client should run against the server PC."""
     ipaddress.ip_address(server_ip)
     c = f"iperf3 -c {server_ip}" + (f" -p {int(port)}" if int(port) != 5201 else "") + f" -t {int(secs)}"
@@ -102,6 +119,7 @@ def client_cmd(server_ip, port, mode, secs, streams, rate_mbps, bind=None, tcp_r
     if mode.startswith("udp"): c += f" -u -b {float(rate_mbps):g}M"
     elif tcp_rate: c += f" -b {float(tcp_rate):g}M"
     if mode.endswith("down"): c += " -R"
+    if dscp is not None: c += f" -S {tos_arg(dscp)}"
     if bind: ipaddress.ip_address(bind); c += f" -B {bind}"
     return c
 

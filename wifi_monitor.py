@@ -703,7 +703,10 @@ class Monitor:
             ident = client["mac"] if observe else ip
             if ident in seen: return {"error": row + f"{ip or client['mac']} is already in the list."}
             seen.add(ident)
-            plan_rows.append((row, it, key, spec, quality, n, client, ip, observe))
+            try: dscp = speedtools.parse_dscp(it.get("dscp"))
+            except ValueError as e: return {"error": row + str(e)}
+            if dscp is not None and observe: return {"error": row + "a DSCP marking needs 'Generate with iperf3' (Observe mode sends no traffic of its own)."}
+            plan_rows.append((row, it, key, spec, quality, n, client, ip, observe, dscp))
         gen = [r for r in plan_rows if not r[8]]
         ag, ports, sip = {}, [], None
         if gen:
@@ -716,7 +719,7 @@ class Monitor:
             sip = self.iperf_server_ip or ag.get("server_ip")
             if not sip: return {"error": "Could not work out the server PC's LAN IP; pass --iperf-server-ip."}
         tests, gi, now = [], 0, time.time()
-        for row, it, key, spec, quality, n, client, ip, observe in plan_rows:
+        for row, it, key, spec, quality, n, client, ip, observe, dscp in plan_rows:
             util_before = next((r.get("util_pct") for r in st["radios"] if r["iface"] == client.get("iface")), None)
             if spec.get("test") == "iperf3":                        # a plain iperf3 throughput run: no requirement to judge against, it is also the load on the others
                 mode = spec["qualities"][quality].get("mode") or "tcp_down"; dl = mode.endswith("down"); udp = mode.startswith("udp")
@@ -731,7 +734,7 @@ class Monitor:
                 mode = ("udp_" if udp else "tcp_") + ("down" if dl else "up")
                 rate = round(req_mbps * (1.5 if demand == "max" else 1.0), 3) if udp else req_mbps
                 tcp_rate = req_mbps if (demand == "target" and not udp) else None
-            label = f"{spec['label']} - {quality}" + (f" x{n}" if n > 1 and spec.get("test") is None else "")
+            label = f"{spec['label']} - {quality}" + (f" x{n}" if n > 1 and spec.get("test") is None else "") + (f" [DSCP {dscp}]" if dscp is not None else "")
             base = {"mac": client["mac"], "ip": ip, "ips": list(client.get("ips") or []), "host": client.get("host") or "", "secs": secs, "started": now, "samples": [], "result": None,
                     "cancel": False, "required": round(req_mbps, 2) if req_mbps else None, "required_dir": "down" if dl else "up", "traffic": key, "quality": quality, "n": n, "label": label,
                     "loss_limit": spec.get("loss_pct"), "jitter_limit": spec.get("jitter_ms"), "util_before": util_before, "iface": client.get("iface")}
@@ -740,9 +743,9 @@ class Monitor:
             else:
                 streams = n if spec.get("test") == "iperf3" else 1
                 t = {**base, "state": "waiting", "tool": "iperf3", "mode": mode, "streams": streams, "rate": rate, "server": True, "server_ip": sip, "port": ports[gi], "after": ag.get("last_id", 0),
-                     "others": [], "claimed": False, "deadline": now + self.arm_timeout, "demand": demand, "tcp_rate": tcp_rate}
+                     "others": [], "claimed": False, "deadline": now + self.arm_timeout, "demand": demand, "tcp_rate": tcp_rate, "dscp": dscp}
                 t["bind"] = ip if self.bind_client else None
-                t["cmd"] = speedtools.client_cmd(sip, t["port"], mode, secs, streams, rate, t["bind"], tcp_rate); gi += 1
+                t["cmd"] = speedtools.client_cmd(sip, t["port"], mode, secs, streams, rate, t["bind"], tcp_rate, dscp); gi += 1
             tests.append(t)
         for t in tests: t["multi"] = True
         pn = self._start_ping(req.get("ping"), tests)
@@ -966,7 +969,7 @@ class Monitor:
             if t.get("server") and t["state"] == "waiting" and (ip in t["ips"] or ident in t["ips"]) and not t["claimed"]:
                 t["claimed"] = True
                 return {"pending": True, "server_ip": t["server_ip"], "port": t["port"], "mode": t["mode"], "secs": t["secs"], "streams": t["streams"], "rate": t["rate"],
-                        "bind": t.get("bind"), "tcp_rate": t.get("tcp_rate")}
+                        "bind": t.get("bind"), "tcp_rate": t.get("tcp_rate"), "dscp": t.get("dscp")}
         return {"pending": False}
 
     def cancel_test(self):
@@ -1378,7 +1381,7 @@ th{color:var(--mut);font-weight:500}.mut{color:var(--mut)}.tag{display:inline-bl
 <label>&nbsp;<span><button id=mpapply>Apply to all rows</button> <button id=mall>Add all connected clients</button> <button id=madd>+ Add row</button> <button id=mclear>Clear</button></span></label>
 <label>Saved scenarios<select id=msl></select></label><label>Name<input id=msn placeholder="Evening mix" style="min-width:120px"></label>
 <label>&nbsp;<span><button id=msave>Save</button> <button id=mload>Load</button> <button id=mdel>Delete</button></span></label></div>
-<div style="max-height:460px;overflow:auto"><table id=mt><tr><th>Client</th><th>Doing</th><th>Quality / test</th><th>&times;</th><th class=iph>How</th><th class=iph>UDP Mbps</th><th></th></tr></table></div>
+<div style="max-height:460px;overflow:auto"><table id=mt><tr><th>Client</th><th>Doing</th><th>Quality / test</th><th>&times;</th><th class=iph>How</th><th class=iph>UDP Mbps</th><th class=iph title="Marks this row's iperf3 traffic so you can test WMM priority (Voice / Video / Best effort / Background)">Priority (DSCP)</th><th></th></tr></table></div>
 <div class=ctl style="margin-top:10px"><label>Duration (s)<input id=md type=number value=15 min=5 max=120 style="min-width:80px"></label>
 <label title="Ping the gateway, the internet and every client in this run for the whole test, and graph it"><span>Ping during test</span><input id=mping type=checkbox checked style="min-width:0;width:auto"></label><label>Gateway / LAN to ping<input id=mlan placeholder="auto (default gateway + AP)" style="min-width:170px"></label><label>Internet hosts<input id=mwan value="8.8.8.8, 1.1.1.1" style="min-width:150px"></label><label class=iph>Demand (iperf rows)<select id=mdem><option value=target>Exactly what each needs</option><option value=max>Flat out (shows headroom)</option></select></label>
 <label>&nbsp;<span><button id=mrun style="font:inherit;padding:7px 16px;border-radius:6px;border:0;background:var(--a);color:#fff;cursor:pointer">Run all</button> <a href="client" target=_blank style="margin-left:8px;font-size:13px" title="Download a one-click launcher for laptops/phones that starts the iperf client">Client setup</a> <span id=mcount class=mut></span></span></label></div>
@@ -1498,13 +1501,13 @@ function mclients(){return '<option value="">— client —</option>'+(window.CL
 function pickQ(k,re){const c=CAT[k];if(!c)return '';const q=c.qualities.find(x=>re&&new RegExp(re,'i').test(x));return q||c.default}
 function mcount(){const rs=[...document.querySelectorAll('#mt .mt')],n=rs.filter(s=>s.value!=='idle').length,i=rs.length-n;$('mcount').textContent=n+' client'+(n==1?'':'s')+' in this run'+(i?', '+i+' idle (skipped)':'')}
 function maddRow(p){if(!CAT)return;p=p||{};const tr=document.createElement('tr');
-tr.innerHTML=`<td><select class=mc>${mclients()}</select> <input class=mip placeholder="or IP" style="min-width:100px;width:110px"></td><td><select class=mt>${mtraffic()}</select></td><td><select class=mq></select></td><td><input class=mn type=number value=1 min=1 max=20 style="min-width:56px;width:56px"></td><td class=iph><select class=mm><option value=observe>Watch real traffic</option><option value=iperf>Generate with iperf3</option></select></td><td class=iph><input class=mr type=number value=50 min=0.1 step=any style="min-width:70px;width:70px"></td><td style="white-space:nowrap"><button class=mp title="What this needs, and can this client's link carry it?">Plan</button> <button class=mx title="Remove">&#10005;</button></td>`;
+tr.innerHTML=`<td><select class=mc>${mclients()}</select> <input class=mip placeholder="or IP" style="min-width:100px;width:110px"></td><td><select class=mt>${mtraffic()}</select></td><td><select class=mq></select></td><td><input class=mn type=number value=1 min=1 max=20 style="min-width:56px;width:56px"></td><td class=iph><select class=mm><option value=observe>Watch real traffic</option><option value=iperf>Generate with iperf3</option></select></td><td class=iph><input class=mr type=number value=50 min=0.1 step=any style="min-width:70px;width:70px"></td><td class=iph><select class=md><option value="">normal</option><option value=EF>Voice (EF 46)</option><option value=AF41>Video (AF41 34)</option><option value=BE>Best effort (0)</option><option value=CS1>Background (CS1 8)</option></select></td><td style="white-space:nowrap"><button class=mp title="What this needs, and can this client's link carry it?">Plan</button> <button class=mx title="Remove">&#10005;</button></td>`;
 const q=tr.querySelector('.mq'),t=tr.querySelector('.mt'),r=tr.querySelector('.mr'),fq=(sel)=>{const c=CAT[t.value];q.innerHTML=(c?c.qualities:[]).map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');q.value=sel&&c&&c.qualities.includes(sel)?sel:(c?c.default:'');ur()},
-ur=()=>{const c=CAT[t.value],mm=tr.querySelector('.mm'),idle=t.value==='idle';tr.style.opacity=idle?.5:1;[q,mm,r,tr.querySelector('.mn')].forEach(e=>{if(idle)e.disabled=true;else if(e!==mm)e.disabled=false});if(idle){r.style.visibility='hidden';return}if(c&&c.test==='iperf3'){mm.value='iperf';mm.disabled=true}else mm.disabled=false;r.style.visibility=(c&&c.test==='iperf3'&&/udp/i.test((c.modes||{})[q.value]||''))?'visible':'hidden'};
+ur=()=>{const c=CAT[t.value],mm=tr.querySelector('.mm'),idle=t.value==='idle';tr.style.opacity=idle?.5:1;[q,mm,r,tr.querySelector('.mn')].forEach(e=>{if(idle)e.disabled=true;else if(e!==mm)e.disabled=false});if(idle){r.style.visibility='hidden';return}if(c&&c.test==='iperf3'){mm.value='iperf';mm.disabled=true}else mm.disabled=false;r.style.visibility=(c&&c.test==='iperf3'&&/udp/i.test((c.modes||{})[q.value]||''))?'visible':'hidden';const md=tr.querySelector('.md');md.style.visibility=(c&&c.test==='iperf3')||mm.value==='iperf'?'visible':'hidden'};
 t.onchange=()=>{fq();mcount()};q.onchange=ur;tr.querySelector('.mx').onclick=()=>{tr.remove();mcount()};tr.querySelector('.mp').onclick=()=>{PROW=tr;plan()};tr.addEventListener('change',()=>{if(PROW===tr)plan()});
-document.getElementById('mt').appendChild(tr);if(p.mac)tr.querySelector('.mc').value=p.mac;if(p.ip)tr.querySelector('.mip').value=p.ip;t.value=(p.traffic&&(CAT[p.traffic]||p.traffic==='idle'))?p.traffic:(CAT.video?'video':t.options[1].value);fq(p.quality);if(p.streams)tr.querySelector('.mn').value=p.streams;if(p.method&&!tr.querySelector('.mm').disabled)tr.querySelector('.mm').value=p.method;if(p.rate)r.value=p.rate;mcount();return tr}
+document.getElementById('mt').appendChild(tr);if(p.mac)tr.querySelector('.mc').value=p.mac;if(p.ip)tr.querySelector('.mip').value=p.ip;t.value=(p.traffic&&(CAT[p.traffic]||p.traffic==='idle'))?p.traffic:(CAT.video?'video':t.options[1].value);fq(p.quality);if(p.streams)tr.querySelector('.mn').value=p.streams;if(p.method&&!tr.querySelector('.mm').disabled)tr.querySelector('.mm').value=p.method;if(p.rate)r.value=p.rate;if(p.dscp!=null)tr.querySelector('.md').value=p.dscp;mcount();return tr}
 function mfill(){document.querySelectorAll('#mt .mc').forEach(s=>{const v=s.value;s.innerHTML=mclients();s.value=v})}
-function mrows(){return [...document.querySelectorAll('#mt tr')].slice(1).map(tr=>({mac:tr.querySelector('.mc').value,ip:tr.querySelector('.mip').value.trim(),traffic:tr.querySelector('.mt').value,quality:tr.querySelector('.mq').value,streams:+tr.querySelector('.mn').value,rate:+tr.querySelector('.mr').value,method:tr.querySelector('.mm').value}))}
+function mrows(){return [...document.querySelectorAll('#mt tr')].slice(1).map(tr=>({mac:tr.querySelector('.mc').value,ip:tr.querySelector('.mip').value.trim(),traffic:tr.querySelector('.mt').value,quality:tr.querySelector('.mq').value,streams:+tr.querySelector('.mn').value,rate:+tr.querySelector('.mr').value,method:tr.querySelector('.mm').value,dscp:tr.querySelector('.md').value}))}
 function msetRows(rows){document.querySelectorAll('#mt tr').forEach((tr,i)=>{if(i)tr.remove()});rows.forEach(maddRow);mcount()}
 const PAT={'Home mix: audio, video, 4K video, Teams call':[['spotify','Very High'],['video','720p'],['video','^4K UHD'],['teams','recommended']],
 'Mix 2: audio, iperf, video, game':[['spotify','Very High'],['iperf3','TCP download'],['video','1080p'],['game','typical']],
