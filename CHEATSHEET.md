@@ -157,4 +157,4 @@ Step types:
 - **Check a condition** - client online / off the AP and silent / answers ping / does not answer ping (guest isolation) / all addresses inside a pool / exact address. Waits up to "Within s", must hold for "Hold for s".
 - **Run a command on the AP** and **Wait**.
 
-Every run ends in PASS or FAIL with the reason per step, and exports to PDF, CSV and JSON. Start, Stop and Save only work on the dashboard PC.
+Every run ends in PASS or FAIL with the reason per step, and exports to PDF, CSV and JSON. The saved JSON also holds the full scenario (every step and limit), the start time and the Homerx version, so the same run can be repeated later. Start, Stop and Save only work on the dashboard PC.

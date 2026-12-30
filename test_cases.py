@@ -126,6 +126,15 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             cases.save_run(s, d); self.assertTrue(os.listdir(d)[0].startswith("case_my_scenario_"))
 
+    def test_run_record_is_reproducible(self):
+        steps = [{"kind": "watch", "title": "w", "secs": 5, "interval": 1, "loss": 2}]
+        clk = Clock(); r = cases.CaseRun(Mon(clk), steps, "Rec", lambda ip, size=None: 1.0, clock=clk, sleep=clk.sleep, version="abc1234")
+        r.run(); s = r.snapshot()
+        self.assertEqual(s["version"], "abc1234"); self.assertTrue(s["started_at"])
+        self.assertEqual(s["scenario"][0]["loss"], 2.0); self.assertEqual(s["scenario"][0]["secs"], 5.0)
+        rerun = cases.CaseRun(Mon(Clock()), s["scenario"], "Rec", lambda ip, size=None: 1.0)       # the saved scenario is valid input to run again
+        self.assertEqual(rerun.steps, s["scenario"]); self.assertTrue(cases.build_pdf(s).startswith(b"%PDF"))
+
     def test_page(self):
         p = cases.page(); self.assertIn("Build the scenario", p); self.assertEqual(p.count("const $="), 1)
 

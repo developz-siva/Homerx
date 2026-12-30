@@ -1146,7 +1146,7 @@ class Monitor:
         if not pingmon.have_ping(): return {"error": "This PC has no 'ping' command, which the test cases need."}
         if self.case and self.case.status["state"] in ("running", "waiting"): return {"error": "A test case is already running."}
         if self.active(): return {"error": "A client test is running - wait for it to finish."}
-        try: cr = cases.CaseRun(self, req.get("steps"), str(req.get("title") or "Scenario")[:80], pingmon.ping_once, about=str(req.get("about") or "")[:300],
+        try: cr = cases.CaseRun(self, req.get("steps"), str(req.get("title") or "Scenario")[:80], pingmon.ping_once, about=str(req.get("about") or "")[:300], version=app_version(),
                                  save_dir=os.path.join(self.log_dir or "reboot_logs", "cases") if self.log_dir else "reboot_logs")
         except ValueError as e: return {"error": str(e)}
         self.case = cr; cr.start(); return {"ok": True}

@@ -135,12 +135,12 @@ def templates():
 
 # ----------------------------------------------------------------------------------------------- run
 class CaseRun:
-    def __init__(self, mon, steps, title, ping_fn, clock=time.time, sleep=time.sleep, save_dir=None, about=""):
+    def __init__(self, mon, steps, title, ping_fn, clock=time.time, sleep=time.sleep, save_dir=None, about="", version=""):
         self.mon, self.case, self.params, self.ping_fn, self.clock, self.sleep, self.save_dir = mon, re.sub(r"[^a-z0-9]+", "_", (title or "scenario").lower()).strip("_")[:40] or "scenario", {}, ping_fn, clock, sleep, save_dir
         self.steps = sanitize(steps); self.about = about
         self.memo = {}
         self.cancel_ev, self.confirm_ev, self.lock, self.thread = threading.Event(), threading.Event(), threading.Lock(), None
-        self.status = {"state": "idle", "case": self.case, "title": title or "Scenario", "about": about, "params": {}, "started": None, "prompt": "", "notice": "", "progress": "", "error": "", "verdict": None, "targets": [],
+        self.status = {"state": "idle", "case": self.case, "title": title or "Scenario", "about": about, "params": {}, "version": version, "scenario": self.steps, "started_at": "", "started": None, "prompt": "", "notice": "", "progress": "", "error": "", "verdict": None, "targets": [],
                        "steps": [{"title": s["title"], "kind": s["kind"], "status": "pending", "detail": "", "metrics": None} for s in self.steps], "elapsed": 0}
 
     def _set(self, **kw):
@@ -184,7 +184,7 @@ class CaseRun:
         except TypeError: return self.ping_fn(ip)
 
     def run(self):
-        self._set(state="running", started=self.clock())
+        self._set(state="running", started=self.clock(), started_at=time.strftime("%Y-%m-%d %H:%M:%S"))
         try:
             ok_all = True
             for i, s in enumerate(self.steps):
@@ -369,7 +369,7 @@ def build_pdf(run):
         p.text(86, H - 28, "Homerx  |  Test case", 16, "F2", (255, 255, 255)); p.text(86, H - 44, sub, 8.5, "F1", (205, 215, 235)); y[0] = H - 80
     def need(h):
         if y[0] - h < 50: header(f"generated {gen} (continued)")
-    header(f"generated {gen}"); p = pg[0]; v = run.get("verdict") or "-"
+    header(f"generated {gen}" + (f"  |  run started {run.get('started_at')}" if run.get("started_at") else "") + (f"  |  Homerx {run.get('version')}" if run.get("version") else "")); p = pg[0]; v = run.get("verdict") or "-"
     p.rect(40, y[0] - 26, 515, 26, fill=GREEN if v == "PASS" else RED if v == "FAIL" else report.GREY)
     p.text(48, y[0] - 18, f"{report._a(run.get('title', ''))}: {v}", 13, "F2", (255, 255, 255)); y[0] -= 40
     about = run.get("about", "")
