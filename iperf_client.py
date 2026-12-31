@@ -64,7 +64,7 @@ def build_argv(job, iperf_bin="iperf3", bind="auto"):
     ipaddress.ip_address(job["server_ip"])
     mode = job["mode"]
     if mode not in ("tcp_up", "tcp_down", "udp_up", "udp_down"): raise ValueError("bad mode")
-    argv = [iperf_bin, "-c", job["server_ip"], "-p", str(int(job["port"])), "-t", str(max(1, min(int(job["secs"]), 300)))]
+    argv = [iperf_bin, "-c", job["server_ip"], "-p", str(int(job["port"])), "-t", str(max(1, min(int(job["secs"]), 86400)))]
     if int(job["streams"]) > 1: argv += ["-P", str(min(int(job["streams"]), 16))]
     if mode.startswith("udp"): argv += ["-u", "-b", f"{float(job['rate']):g}M"]
     elif job.get("tcp_rate"): argv += ["-b", f"{float(job['tcp_rate']):g}M"]       # TCP at the requirement's rate, not flat out

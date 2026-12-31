@@ -10,6 +10,9 @@ def ping(ip, loss=0.0, p95=20, jit=3):
     return {"targets": [{"name": ip, "host": ip, "group": "client", "stats": {"sent": 30, "lost": 0, "loss_pct": loss, "p95": p95, "jitter": jit, "avg": 10, "min": 5, "max": 30}}]}
 
 class Score(unittest.TestCase):
+    def test_ping_loss_is_noted_not_failed(self):
+        c = sc.evaluate({"tests": [row("teams", ip="10.0.0.7"), row("video"), row("game", ip="10.0.0.8")], "ping": {"targets": ping("10.0.0.7", loss=20)["targets"] + ping("10.0.0.5", loss=20)["targets"] + ping("10.0.0.8", loss=20)["targets"]}})
+        self.assertNotIn("FAIL", [s["status"] for s in c["steps"]], c["text"]); self.assertIn("noted, not a failure", str(c["steps"]))
     def test_gap_runs(self):
         self.assertEqual(sc.gap_runs([10, 12, 14, 40], 2.0), [3, 1]); self.assertEqual(sc.gap_runs([], 2.0), [])
     def test_all_pass(self):

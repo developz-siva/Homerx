@@ -633,7 +633,7 @@ class Monitor:
         qd = spec["qualities"].get(req.get("quality")) or spec["qualities"][spec["default"]]
         try: secs, streams, rate = int(req.get("secs", 10)), int(req.get("streams", 1)), float(req.get("rate", 50))
         except (TypeError, ValueError): return {"error": "Duration, streams and rate must be numbers."}
-        secs, streams, rate = max(3, min(secs, 120)), max(1, min(streams, 16)), max(0.1, min(rate, 10000.0))
+        secs, streams, rate = max(3, min(secs, 86400)), max(1, min(streams, 16)), max(0.1, min(rate, 10000.0))
         client, ip = self._find(st, mac), None
         typed = str(req.get("ip") or "").strip()
         if typed and not mac:                                           # the user typed the client's IP instead of picking from the list
@@ -679,7 +679,7 @@ class Monitor:
         with self.lock:
             if self.active(): return {"error": "A test is already running."}
             st = self.state
-        try: secs = max(5, min(int(req.get("secs", 15)), 600))
+        try: secs = max(5, min(int(req.get("secs", 15)), 86400))
         except (TypeError, ValueError): return {"error": "Duration must be a number."}
         demand = "max" if req.get("demand") == "max" else "target"
         plan_rows, seen = [], set()
@@ -967,7 +967,7 @@ class Monitor:
         (`ident`) when it reaches the dashboard over another network (e.g. a management address)."""
         for t in self.tests:
             if t.get("server") and t["state"] == "waiting" and (ip in t["ips"] or ident in t["ips"]) and not t["claimed"]:
-                t["claimed"] = True
+                t["claimed"] = True; t["deadline"] = time.time() + t["secs"] + 120      # claimed: allow the whole test plus slack, not just the arm timeout
                 return {"pending": True, "server_ip": t["server_ip"], "port": t["port"], "mode": t["mode"], "secs": t["secs"], "streams": t["streams"], "rate": t["rate"],
                         "bind": t.get("bind"), "tcp_rate": t.get("tcp_rate"), "dscp": t.get("dscp")}
         return {"pending": False}
@@ -1333,6 +1333,7 @@ h1{font-size:18px;margin:0 0 12px}h2{font-size:14px;margin:0 0 8px;color:var(--m
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{color:var(--mut);font-weight:500}.mut{color:var(--mut)}.tag{display:inline-block;padding:1px 7px;border-radius:9px;background:var(--line);margin-right:4px;font-size:12px}
 .hot{color:#d92d20;font-weight:600}
+.note{color:#b54708;font-weight:600}
 .ctl{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}.ctl label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:4px}
 .ctl select,.ctl input{font:inherit;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);min-width:150px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.tile{border:1px solid var(--line);border-radius:8px;padding:10px}
@@ -1382,7 +1383,7 @@ th{color:var(--mut);font-weight:500}.mut{color:var(--mut)}.tag{display:inline-bl
 <label>Saved scenarios<select id=msl></select></label><label>Name<input id=msn placeholder="Evening mix" style="min-width:120px"></label>
 <label>&nbsp;<span><button id=msave>Save</button> <button id=mload>Load</button> <button id=mdel>Delete</button></span></label></div>
 <div style="max-height:460px;overflow:auto"><table id=mt><tr><th>Client</th><th>Doing</th><th>Quality / test</th><th>&times;</th><th class=iph>How</th><th class=iph>UDP Mbps</th><th class=iph title="Marks this row's iperf3 traffic so you can test WMM priority (Voice / Video / Best effort / Background)">Priority (DSCP)</th><th></th></tr></table></div>
-<div class=ctl style="margin-top:10px"><label>Duration (s)<input id=md type=number value=15 min=5 max=120 style="min-width:80px"></label>
+<div class=ctl style="margin-top:10px"><label>Duration (s)<input id=md type=number value=15 min=5 max=86400 style="min-width:80px"></label>
 <label title="Ping the gateway, the internet and every client in this run for the whole test, and graph it"><span>Ping during test</span><input id=mping type=checkbox checked style="min-width:0;width:auto"></label><label>Gateway / LAN to ping<input id=mlan placeholder="auto (default gateway + AP)" style="min-width:170px"></label><label>Internet hosts<input id=mwan value="8.8.8.8, 1.1.1.1" style="min-width:150px"></label><label class=iph>Demand (iperf rows)<select id=mdem><option value=target>Exactly what each needs</option><option value=max>Flat out (shows headroom)</option></select></label>
 <label>&nbsp;<span><button id=mrun style="font:inherit;padding:7px 16px;border-radius:6px;border:0;background:var(--a);color:#fff;cursor:pointer">Run all</button> <a href="client" target=_blank style="margin-left:8px;font-size:13px" title="Download a one-click launcher for laptops/phones that starts the iperf client">Client setup</a> <span id=mcount class=mut></span></span></label></div>
 <div id=mres></div><div id=pr style="margin-top:12px"></div></div>
@@ -1488,7 +1489,7 @@ s+='</svg><div class=lg style="display:flex;flex-wrap:wrap;gap:4px 14px;font-siz
 return `<h3 style="margin:14px 0 4px">${title} <span class=mut style="font-weight:normal">(round-trip ms)</span></h3>`+s}
 function pingRender(p){if(!p||!p.targets.length)return'';let h='<h2 style="margin-top:22px">Ping during the test'+(p.running?' <span class=mut>(running ... '+Math.round(p.elapsed)+' s)</span>':'')+'</h2>';
 h+=lchart('',p.targets.filter(t=>t.group!=='client'),'Gateway / AP and internet')+lchart('',p.targets.filter(t=>t.group==='client'),'Clients');
-h+='<div style="overflow:auto"><table style="margin-top:10px"><tr><th>Target<th>Sent<th>Lost<th>Min<th>Avg<th>p95<th>Max<th>Jitter</tr>'+p.targets.map(t=>{const s=t.stats,bad=s.loss_pct>=2;return `<tr><td>${esc(t.name)}<td>${s.sent}<td${bad?' class=hot':''}>${s.lost} (${s.loss_pct}%)<td>${s.min??'–'}<td>${s.avg??'–'}<td>${s.p95??'–'}<td>${s.max??'–'}<td>${s.jitter??'–'}</tr>`}).join('')+'</table></div>';
+h+='<div style="overflow:auto"><table style="margin-top:10px"><tr><th>Target<th>Sent<th>Lost<th>Min<th>Avg<th>p95<th>Max<th>Jitter</tr>'+p.targets.map(t=>{const s=t.stats,bad=s.loss_pct>=2;return `<tr><td>${esc(t.name)}<td>${s.sent}<td${bad?' class=note':''}>${s.lost} (${s.loss_pct}%)<td>${s.min??'–'}<td>${s.avg??'–'}<td>${s.p95??'–'}<td>${s.max??'–'}<td>${s.jitter??'–'}</tr>`}).join('')+'</table></div>';
 if(p.findings.length)h+='<div style="margin-top:8px">'+p.findings.map(i=>row('',i)).join('')+'</div>';return h}
 let SRV=false;
 async function boot(){try{CAT=await (await fetch('api/catalog')).json();SRV=(await (await fetch('api/config')).json()).iperf_server}catch(e){return}

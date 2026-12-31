@@ -71,11 +71,11 @@ def _realtime(row, ping, yt, lim):
     if st:
         if row.get("traffic") == "game":
             rtt, jit, loss = spec.get("lat_ms", lim["rtt_ms"]["game"]), spec.get("jitter_ms", 15), spec.get("loss_pct", 1)
-            if st["loss_pct"] > loss: ok = False; why.append(f"ping loss {st['loss_pct']}% (limit {loss}%).")
+            if st["loss_pct"] > loss: notes.append(f"NOTE: ping loss {st['loss_pct']}% (above {loss}%) - noted, not a failure.")
             if (st["p95"] or 0) > rtt: ok = False; why.append(f"ping p95 {st['p95']} ms (limit {rtt} ms).")
             if (st["jitter"] or 0) > jit: ok = False; why.append(f"ping jitter {st['jitter']} ms (limit {jit} ms).")
             if ok: notes.append(f"ping p95 {st['p95']} ms, jitter {st['jitter']} ms, loss {st['loss_pct']}%.")
-        elif st["loss_pct"] >= lim["video_loss_pct"]: ok = False; why.append(f"ping loss {st['loss_pct']}% while streaming.")
+        elif st["loss_pct"] >= lim["video_loss_pct"]: notes.append(f"NOTE: ping loss {st['loss_pct']}% while streaming - noted, not a failure.")
         else: notes.append(f"ping loss {st['loss_pct']}%, p95 {st['p95']} ms.")
     elif row.get("traffic") == "game": notes.append("no ping data for this client (ping was off or unavailable) - judged on throughput only.")
     y = (yt or {}).get(row.get("ip") or "")
@@ -101,7 +101,7 @@ def _calls(row, ping, lim):
     if st:
         rtt = 2 * spec.get("lat_ms", 100) if spec.get("lat_ms") else 100
         jit, loss = spec.get("jitter_ms", 30), spec.get("loss_pct", 1)
-        if st["loss_pct"] > loss: ok = False; why.append(f"ping loss {st['loss_pct']}% (limit {loss}%).")
+        if st["loss_pct"] > loss: notes.append(f"NOTE: ping loss {st['loss_pct']}% (above {loss}%) - noted, not a failure.")
         if (st["p95"] or 0) > rtt: ok = False; why.append(f"ping p95 {st['p95']} ms (round-trip limit {rtt} ms).")
         if (st["jitter"] or 0) > jit: ok = False; why.append(f"ping jitter {st['jitter']} ms (limit {jit} ms).")
         if ok: notes.append(f"ping p95 {st['p95']} ms, jitter {st['jitter']} ms, loss {st['loss_pct']}%.")
