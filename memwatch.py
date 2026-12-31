@@ -315,6 +315,7 @@ class PdfPage:
         if fill: op.append(self._c(fill))
         if stroke: op.append(self._c(stroke, True))
         self.ops.append(" ".join(op) + f" {x:.1f} {y:.1f} {w:.1f} {h:.1f} re " + ("B" if fill and stroke else "f" if fill else "S"))
+    def image(self, x, y, w, h, name="Im1"): self.ops.append(f"q {w:.1f} 0 0 {h:.1f} {x:.1f} {y:.1f} cm /{name} Do Q")
     def polyline(self, pts, color, w=1.0):
         if len(pts) < 2: return
         self.ops.append(f"{self._c(color, True)} {w} w 1 j 1 J {pts[0][0]:.1f} {pts[0][1]:.1f} m " + " ".join(f"{x:.1f} {y:.1f} l" for x, y in pts[1:]) + " S")
@@ -328,11 +329,14 @@ class Pdf:
                 b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
                 b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
                 b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"]
+        import base64, arcadyan_logo as _al
+        _d = base64.b64decode("".join(_al.DATA))                                    # object 6: the Arcadyan logo (shared by every page)
+        objs.append(b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>\nstream\n" % (_al.W, _al.H, len(_d)) + _d + b"\nendstream")
         kids = []
         for pg in self.pages:
             content = zlib.compress("\n".join(pg.ops).encode("latin-1", "replace"))
             n = len(objs) + 1
-            objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {self.W} {self.H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents {n+1} 0 R >>".encode())
+            objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {self.W} {self.H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /XObject << /Im1 6 0 R >> >> /Contents {n+1} 0 R >>".encode())
             objs.append(b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(content) + content + b"\nendstream")
             kids.append(f"{n} 0 R")
         objs[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>".encode()
@@ -343,6 +347,30 @@ class Pdf:
         for o in offs: out += f"{o:010d} 00000 n \n".encode()
         out += f"trailer\n<< /Size {len(objs)+1} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n".encode()
         return bytes(out)
+
+_HW = {"F1": [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584], "F2": [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584]}    # Helvetica / Helvetica-Bold advance widths (per 1000 em), ASCII 32-126
+
+def text_width(s, size, font="F1"):
+    w = _HW["F2" if font == "F2" else "F1"]
+    return sum(w[ord(c) - 32] if 32 <= ord(c) < 127 else 556 for c in s) * size / 1000.0
+
+def _fit(s, size, avail, font):
+    """Largest font size <= size at which s fits in avail points."""
+    return min(size, size * avail / max(1.0, text_width(s, size, font)))
+
+def brand_bar(p, title, sub, icon=None, W=595, H=842):
+    """Report header: Arcadyan logo on the left, the product name / report title and subtitle right-aligned (with the optional product icon at the far right)."""
+    import arcadyan_logo as al
+    p.rect(0, H - 54, W, 54, fill=(31, 56, 100))
+    lh = 38; lw = lh * al.W / al.H
+    p.rect(30, H - 48, lw + 12, lh + 4, fill=(255, 255, 255)); p.image(36, H - 46, lw, lh)
+    right = W - 40
+    if icon: icon(p, W - 40 - 36, H - 46, 36); right = W - 40 - 36 - 10
+    avail = right - (30 + lw + 12 + 16)
+    t = title.encode("latin-1", "replace").decode("latin-1"); sub = sub.encode("latin-1", "replace").decode("latin-1")
+    ts, ss = _fit(t, 16, avail, "F2"), _fit(sub, 8.5, avail, "F1")
+    p.text(right - text_width(t, ts, "F2"), H - 28, t, ts, "F2", (255, 255, 255))
+    p.text(right - text_width(sub, ss, "F1"), H - 44, sub, ss, "F1", (205, 215, 235))
 
 PALETTE = [(42, 111, 219), (232, 115, 26), (46, 158, 91), (138, 85, 212), (214, 64, 59), (26, 155, 171)]
 
@@ -396,9 +424,7 @@ def build_pdf(data):
     S, se = data.get("summary"), data["series"]
     gen = time.strftime("%Y-%m-%d %H:%M", time.localtime(data["generated"]))
     def header(pg, sub):
-        pg.rect(0, H - 54, W, 54, fill=(31, 56, 100))
-        pg.text(40, H - 28, "Device memory report" + (f" - {data['label']}" if data.get("label") else ""), 16, "F2", (255, 255, 255))
-        pg.text(40, H - 44, sub, 8.5, "F1", (205, 215, 235))
+        brand_bar(pg, "Device memory report" + (f" - {data['label']}" if data.get("label") else ""), sub, None, W, H)
     pg = pdf.page()
     if not S:
         header(pg, f"Last {data['hours']} h - generated {gen}"); pg.text(40, H - 100, "No samples were collected in this period.", 11); return pdf.build()

@@ -361,12 +361,12 @@ def save_run(run, folder):
 
 def build_pdf(run):
     import report
+    import memwatch
     from memwatch import Pdf
     pdf, W, H = Pdf(), Pdf.W, Pdf.H; gen = time.strftime("%Y-%m-%d %H:%M"); y = [0]; pg = [None]
     GREEN, RED = (18, 183, 106), (217, 45, 32)
     def header(sub):
-        p = pdf.page(); pg[0] = p; p.rect(0, H - 54, W, 54, fill=report.NAVY); report._logo(p, 40, H - 46, 36)
-        p.text(86, H - 28, "Homerx  |  Test case", 16, "F2", (255, 255, 255)); p.text(86, H - 44, sub, 8.5, "F1", (205, 215, 235)); y[0] = H - 80
+        p = pdf.page(); pg[0] = p; memwatch.brand_bar(p, "Homerx  |  Test case", sub, report._logo, W, H); y[0] = H - 80
     def need(h):
         if y[0] - h < 50: header(f"generated {gen} (continued)")
     header(f"generated {gen}" + (f"  |  run started {run.get('started_at')}" if run.get("started_at") else "") + (f"  |  Homerx {run.get('version')}" if run.get("version") else "")); p = pg[0]; v = run.get("verdict") or "-"

@@ -1,6 +1,6 @@
 """PDF report of a multi-client test run (standard library only; reuses memwatch's tiny PDF writer)."""
 import time, textwrap
-from memwatch import Pdf
+from memwatch import Pdf, brand_bar
 
 GRADE = {"GOOD": (18, 183, 106), "MARGINAL": (247, 144, 9), "BAD": (217, 45, 32), "NO TRAFFIC": (102, 112, 133)}
 NAVY, GREY = (31, 56, 100), (110, 118, 135)
@@ -29,10 +29,7 @@ def build_report(status, state=None, label=""):
     pg = [None]; y = [0]
     def header(sub):
         p = pdf.page(); pg[0] = p
-        p.rect(0, H - 54, W, 54, fill=NAVY)
-        _logo(p, 40, H - 46, 36)
-        p.text(86, H - 28, "Homerx  |  Wi-Fi client assessment" + (f" - {label}" if label else ""), 16, "F2", (255, 255, 255))
-        p.text(86, H - 44, sub, 8.5, "F1", (205, 215, 235)); y[0] = H - 80
+        brand_bar(p, "Homerx  |  Wi-Fi client assessment" + (f" - {label}" if label else ""), sub, _logo, W, H); y[0] = H - 80
     def need(h):
         if y[0] - h < 50: header(f"generated {gen} (continued)")
     header(f"generated {gen} - {len(rows)} client(s), {rows[0]['secs'] if rows else '?'} s window")
